@@ -678,6 +678,29 @@ final class EditorEngine: ObservableObject {
         }
     }
 
+    /// True while typing after `:` or `/`.
+    var isTypingInLine: Bool {
+        switch mode {
+        case .command, .search: return true
+        default: return false
+        }
+    }
+
+    /// ⌘V while typing a command or search: the clipboard goes into that line (as one
+    /// line), not into the document behind it.
+    func pasteIntoLine(_ pasted: String) {
+        let line = pasted.components(separatedBy: .newlines).joined(separator: " ")
+        switch mode {
+        case .command(let current):
+            mode = .command(current + line)
+        case .search(let current):
+            mode = .search(current + line)
+            previewSearch(current + line)
+        default:
+            break
+        }
+    }
+
     // MARK: - Search
 
     private func handleSearchLine(_ key: KeyInput, _ current: String) {

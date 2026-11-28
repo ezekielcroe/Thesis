@@ -232,6 +232,21 @@ final class EditorEngineTests: XCTestCase {
         XCTAssertEqual(cursor, 6, "wraps around")
     }
 
+    func testPastingWhileTypingASearchOrCommandGoesIntoTheLine() {
+        load("Alpha beta. Gamma beta.")
+        press("/")
+        engine.pasteIntoLine("Gam\nma")
+        XCTAssertEqual(engine.mode, .search("Gam ma"))
+        engine.handle(.escape)
+        press(":")
+        engine.pasteIntoLine("rename New")
+        XCTAssertEqual(engine.mode, .command("rename New"))
+        XCTAssertEqual(buffer.bufferText, "Alpha beta. Gamma beta.", "the document is untouched")
+        engine.handle(.escape)
+        engine.pasteIntoLine("ignored")   // outside the line it does nothing
+        XCTAssertEqual(engine.mode, .normal)
+    }
+
     func testFindWordMatchesWholeWordsOnly() {
         load("There is the cat. Then the dog.")
         engine.findWord("the")

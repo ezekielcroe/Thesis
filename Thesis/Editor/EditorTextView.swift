@@ -155,6 +155,10 @@ final class ModalTextView: NSTextView, TextBuffer {
 
         if event.modifierFlags.contains(.command) {
             if event.charactersIgnoringModifiers == "s" { engine.openReview(); return }
+            if event.charactersIgnoringModifiers == "v", engine.isTypingInLine {
+                engine.pasteIntoLine(NSPasteboard.general.string(forType: .string) ?? "")
+                return
+            }
             super.keyDown(with: event)
             return
         }
