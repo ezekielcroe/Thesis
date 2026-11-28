@@ -21,6 +21,8 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
     @Published var lastModified: Date
     /// The shelf or project this document is in (see Library.swift); nil at the top level.
     @Published var groupID: UUID?
+    /// When it was moved to Recently Deleted; nil for a document in the library.
+    @Published var deletedAt: Date?
 
     /// Snapshots never change, so diffs between two of them can be cached for good.
     private var diffCache: [String: [ProseChange]] = [:]
@@ -272,7 +274,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, content, snapshots, darlings, notes, reasons, lastModified, groupID
+        case id, title, content, snapshots, darlings, notes, reasons, lastModified, groupID, deletedAt
     }
 
     required init(from decoder: Decoder) throws {
@@ -286,6 +288,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         reasons = try c.decodeIfPresent([String: String].self, forKey: .reasons) ?? [:]
         lastModified = try c.decodeIfPresent(Date.self, forKey: .lastModified) ?? Date()
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
         darlings = try c.decodeIfPresent([Darling].self, forKey: .darlings) ?? []
         detachOutOfRangeNotes()
     }
@@ -301,5 +304,6 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         try c.encode(reasons, forKey: .reasons)
         try c.encode(lastModified, forKey: .lastModified)
         try c.encodeIfPresent(groupID, forKey: .groupID)
+        try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
     }
 }

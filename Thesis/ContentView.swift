@@ -42,6 +42,7 @@ struct ContentView: View {
 
 struct DocumentSidebar: View {
     @ObservedObject var manager: DocumentManager
+    @AppStorage("showRecentlyDeleted") private var showingRecentlyDeleted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -73,6 +74,9 @@ struct DocumentSidebar: View {
                         documentRow(document, depth: depth)
                     }
                 }
+                if !manager.recentlyDeleted.isEmpty {
+                    recentlyDeletedSection
+                }
             }
             .listStyle(.sidebar)
             // Drop .thesis archives, or text, Markdown and Word files, to open them.
@@ -82,6 +86,46 @@ struct DocumentSidebar: View {
                 Task { @MainActor in Exporter.open(files, into: DocumentManager.shared) }
                 return true
             }
+        }
+    }
+
+    // MARK: - Recently Deleted
+
+    private var recentlyDeletedSection: some View {
+        Section(isExpanded: $showingRecentlyDeleted) {
+            ForEach(manager.recentlyDeleted) { doc in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(doc.title.isEmpty ? "Untitled" : doc.title)
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    if let deletedAt = doc.deletedAt {
+                        Text("Deleted \(deletedAt.formatted(.relative(presentation: .named)))")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+                .contextMenu {
+                    Button("Restore") { manager.restoreDocument(doc) }
+                    Divider()
+                    Button("Delete Permanently", role: .destructive) { manager.deletePermanently(doc) }
+                }
+                .onTapGesture(count: 2) { manager.restoreDocument(doc) }
+                .help("Double-click or right-click ▸ Restore to put it back")
+            }
+        } header: {
+            HStack {
+                Label("Recently Deleted", systemImage: "trash")
+                Spacer()
+                Text("\(manager.recentlyDeleted.count)")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+            }
+            .contextMenu {
+                Button("Empty Recently Deleted", role: .destructive) { manager.emptyRecentlyDeleted() }
+            }
+            .help("Deleted documents are kept here, with their history, for 30 days")
         }
     }
 

@@ -90,6 +90,15 @@ enum DocumentExport {
         let documents: [Document]
         /// Shelves and projects (version 2 on; absent when archiving a single document).
         let groups: [LibraryGroup]?
+        /// Documents in Recently Deleted (only in the app's own save file).
+        let recentlyDeleted: [Document]?
+    }
+
+    /// What an archive holds.
+    struct Contents {
+        var documents: [Document]
+        var groups: [LibraryGroup]
+        var recentlyDeleted: [Document]
     }
 
     static let archiveFormat = "thesis-archive"
@@ -97,22 +106,25 @@ enum DocumentExport {
     /// Everything about the documents: text, snapshots, darlings, notes and reasons.
     /// With `groups`, the shelves and projects are kept too (a backup of the whole
     /// library, and the app's own save file).
-    static func archiveData(_ documents: [Document], groups: [LibraryGroup]? = nil) throws -> Data {
+    static func archiveData(_ documents: [Document], groups: [LibraryGroup]? = nil,
+                            recentlyDeleted: [Document]? = nil) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(Archive(format: archiveFormat, version: 2, exportedAt: Date(),
-                                          documents: documents, groups: groups))
+                                          documents: documents, groups: groups,
+                                          recentlyDeleted: recentlyDeleted))
     }
 
     /// Reads a .thesis archive, or the app's own `documents.json` (the same format), with
     /// the shelves and projects it holds, if any.
-    static func library(fromArchive data: Data) throws -> (documents: [Document], groups: [LibraryGroup]) {
+    static func library(fromArchive data: Data) throws -> Contents {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let archive = try? decoder.decode(Archive.self, from: data), archive.format == archiveFormat else {
             throw ArchiveError.unrecognized
         }
-        return (archive.documents, archive.groups ?? [])
+        return Contents(documents: archive.documents, groups: archive.groups ?? [],
+                        recentlyDeleted: archive.recentlyDeleted ?? [])
     }
 }

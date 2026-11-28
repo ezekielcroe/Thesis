@@ -17,6 +17,11 @@ final class DocumentManager: ObservableObject {
     @Published var groups: [LibraryGroup] = [] {
         didSet { saveRequests.send() }
     }
+    /// Deleted documents, newest first. Kept for `deletedRetention`, then removed for good.
+    @Published private(set) var recentlyDeleted: [Document] = [] {
+        didSet { saveRequests.send() }
+    }
+    static let deletedRetention: TimeInterval = 30 * 24 * 60 * 60
 
     /// Non-nil when the save file existed but couldn't be read. Shown to the user.
     @Published var loadErrorMessage: String?
@@ -248,6 +253,10 @@ final class DocumentManager: ObservableObject {
         if !newGroups.isEmpty { groups += newGroups }
         var lastAdded: Document?
         for doc in imported {
+            // A copy of something in Recently Deleted comes in as a document of its own,
+            // so restoring the deleted one later can't produce two with the same identity.
+            if recentlyDeleted.contains(where: { $0.id == doc.id }) { doc.assignNewIdentity() }
+            doc.deletedAt = nil
             if let index = documents.firstIndex(where: { $0.id == doc.id }) {
                 switch resolve(doc) {
                 case .keepBoth:
@@ -269,10 +278,56 @@ final class DocumentManager: ObservableObject {
         saveDocuments()
     }
 
+    // MARK: - Deleting
+
+    /// Moves a document, with its whole history, to Recently Deleted.
     func deleteDocument(_ doc: Document) {
-        documents.removeAll { $0.id == doc.id }
-        if selectedDocument?.id == doc.id { selectedDocument = documents.first }
+        guard let index = documents.firstIndex(where: { $0.id == doc.id }) else { return }
+        if selectedDocument?.id == doc.id { selectedDocument = documentToSelect(afterRemoving: doc) }
+        documents.remove(at: index)
+        doc.deletedAt = Date()
+        recentlyDeleted.insert(doc, at: 0)
         saveDocuments()
+    }
+
+    /// Puts a deleted document back where it was (or at the top level if its shelf or
+    /// project has gone since) and opens it.
+    func restoreDocument(_ doc: Document) {
+        guard let index = recentlyDeleted.firstIndex(where: { $0.id == doc.id }) else { return }
+        recentlyDeleted.remove(at: index)
+        doc.deletedAt = nil
+        if Library.groupID(of: doc, in: groups) == nil {
+            doc.groupID = nil
+            documents.insert(doc, at: 0)
+        } else {
+            documents.append(doc)
+        }
+        selectedDocument = doc
+        saveDocuments()
+    }
+
+    func deletePermanently(_ doc: Document) {
+        recentlyDeleted.removeAll { $0.id == doc.id }
+        saveDocuments()
+    }
+
+    func emptyRecentlyDeleted() {
+        recentlyDeleted = []
+        saveDocuments()
+    }
+
+    /// The document next to `doc` in the sidebar, so deleting doesn't jump to the top.
+    private func documentToSelect(afterRemoving doc: Document) -> Document? {
+        let visible = Library.rows(documents: documents, groups: groups).compactMap { row -> Document? in
+            if case .document(let d, _) = row { return d }
+            return nil
+        }
+        guard let position = visible.firstIndex(where: { $0.id == doc.id }) else {
+            return documents.first { $0.id != doc.id }
+        }
+        if position + 1 < visible.count { return visible[position + 1] }
+        if position > 0 { return visible[position - 1] }
+        return documents.first { $0.id != doc.id }
     }
 
     func saveDocuments() {
@@ -282,7 +337,7 @@ final class DocumentManager: ObservableObject {
         }
         do {
             // Same format as a .thesis backup of the whole library: documents plus groups.
-            let data = try DocumentExport.archiveData(documents, groups: groups)
+            let data = try DocumentExport.archiveData(documents, groups: groups, recentlyDeleted: recentlyDeleted)
             try data.write(to: saveURL, options: .atomic)
         } catch {
             print("Save error: \(error)")
@@ -296,6 +351,9 @@ final class DocumentManager: ObservableObject {
             let library = try DocumentExport.library(fromArchive: data)
             documents = library.documents
             groups = library.groups
+            // Anything deleted more than 30 days ago is gone for good.
+            let cutoff = Date().addingTimeInterval(-Self.deletedRetention)
+            recentlyDeleted = library.recentlyDeleted.filter { ($0.deletedAt ?? Date()) > cutoff }
             selectedDocument = documents.first
         } catch {
             // Never let a failed load turn into an overwrite. Keep a copy of the file

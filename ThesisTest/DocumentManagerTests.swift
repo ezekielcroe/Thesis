@@ -102,6 +102,99 @@ final class DocumentManagerTests: XCTestCase {
         XCTAssertEqual(manager.documents.first(where: { $0.id == original.id })?.content, "Archived text.")
     }
 
+    // MARK: - Recently Deleted
+
+    func testDeletingMovesToRecentlyDeletedAndSelectsTheNeighbour() {
+        let manager = DocumentManager(directory: directory)
+        let a = makeDocument("A"), b = makeDocument("B"), c = makeDocument("C")
+        manager.documents = [a, b, c]
+        manager.selectedDocument = b
+
+        manager.deleteDocument(b)
+        XCTAssertEqual(manager.documents.map(\.title), ["A", "C"])
+        XCTAssertEqual(manager.recentlyDeleted.map(\.title), ["B"])
+        XCTAssertNotNil(b.deletedAt)
+        XCTAssertEqual(manager.selectedDocument?.title, "C", "the next document opens, not the first")
+    }
+
+    func testRecentlyDeletedSurvivesRelaunchAndRestoresWithItsHistory() {
+        let manager = DocumentManager(directory: directory)
+        let project = LibraryGroup(name: "Book", kind: .project)
+        let doc = makeDocument("Chapter", "First line. Second line.")
+        doc.groupID = project.id
+        doc.takeSnapshot(name: "Draft")
+        manager.groups = [project]
+        manager.documents = [doc]
+        manager.deleteDocument(doc)
+
+        let reloaded = DocumentManager(directory: directory)
+        XCTAssertTrue(reloaded.documents.isEmpty)
+        XCTAssertEqual(reloaded.recentlyDeleted.map(\.id), [doc.id])
+
+        let deleted = reloaded.recentlyDeleted[0]
+        reloaded.restoreDocument(deleted)
+        XCTAssertTrue(reloaded.recentlyDeleted.isEmpty)
+        XCTAssertEqual(reloaded.documents.map(\.id), [doc.id])
+        XCTAssertNil(deleted.deletedAt)
+        XCTAssertEqual(deleted.groupID, project.id, "back in its project")
+        XCTAssertEqual(deleted.snapshots.map(\.name), ["Draft"])
+        XCTAssertEqual(reloaded.selectedDocument?.id, doc.id)
+    }
+
+    func testRestoringWhenItsProjectIsGoneGoesToTheTopLevel() {
+        let manager = DocumentManager(directory: directory)
+        let project = LibraryGroup(name: "Book", kind: .project)
+        let doc = makeDocument("Chapter")
+        doc.groupID = project.id
+        manager.groups = [project]
+        manager.documents = [doc]
+        manager.deleteDocument(doc)
+        manager.removeGroup(project.id)
+
+        manager.restoreDocument(doc)
+        XCTAssertNil(doc.groupID)
+        XCTAssertEqual(manager.documents.map(\.id), [doc.id])
+    }
+
+    func testDocumentsDeletedOverThirtyDaysAgoAreRemovedOnLaunch() throws {
+        let old = makeDocument("Old"), recent = makeDocument("Recent")
+        old.deletedAt = Date().addingTimeInterval(-31 * 24 * 60 * 60)
+        recent.deletedAt = Date().addingTimeInterval(-29 * 24 * 60 * 60)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try DocumentExport.archiveData([], groups: [], recentlyDeleted: [old, recent]).write(to: saveURL)
+
+        let manager = DocumentManager(directory: directory)
+        XCTAssertEqual(manager.recentlyDeleted.map(\.title), ["Recent"])
+    }
+
+    func testDeletePermanentlyAndEmpty() {
+        let manager = DocumentManager(directory: directory)
+        let a = makeDocument("A"), b = makeDocument("B")
+        manager.documents = [a, b]
+        manager.deleteDocument(a)
+        manager.deleteDocument(b)
+
+        manager.deletePermanently(a)
+        XCTAssertEqual(manager.recentlyDeleted.map(\.title), ["B"])
+        manager.emptyRecentlyDeleted()
+        XCTAssertTrue(manager.recentlyDeleted.isEmpty)
+        XCTAssertTrue(DocumentManager(directory: directory).recentlyDeleted.isEmpty)
+    }
+
+    func testImportingACopyOfADeletedDocumentGivesItItsOwnIdentity() throws {
+        let manager = DocumentManager(directory: directory)
+        let doc = makeDocument("Essay")
+        manager.documents = [doc]
+        let archive = try DocumentExport.archiveData([doc])
+        manager.deleteDocument(doc)
+
+        let copy = try DocumentExport.library(fromArchive: archive).documents[0]
+        manager.importDocuments([copy]) { _ in XCTFail("not a conflict"); return .skip }
+        XCTAssertNotEqual(copy.id, doc.id)
+        manager.restoreDocument(doc)
+        XCTAssertEqual(Set(manager.documents.map(\.id)).count, 2)
+    }
+
     // MARK: - Groups and order
 
     func testRemovingAProjectMovesItsDocumentsOntoItsShelf() {
