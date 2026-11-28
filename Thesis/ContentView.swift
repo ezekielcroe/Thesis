@@ -2,6 +2,7 @@
 // Main layout: document sidebar and the editor.
 
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @EnvironmentObject var documentManager: DocumentManager
@@ -23,6 +24,11 @@ struct ContentView: View {
         }
         .onChange(of: documentManager.selectedDocument) {
             documentManager.saveDocuments()
+        }
+        // Say so once when saving starts failing; the sidebar banner stays until it works.
+        .onChange(of: documentManager.saveErrorMessage) { old, new in
+            guard old == nil, let reason = new else { return }
+            DispatchQueue.main.async { SaveFailureAlert.show(reason: reason) }
         }
         .alert(
             "Couldn't open your documents",
@@ -64,6 +70,11 @@ struct DocumentSidebar: View {
             .background(Color(NSColor.controlBackgroundColor))
 
             Divider()
+
+            if let reason = manager.saveErrorMessage {
+                SaveFailureBanner(reason: reason) { manager.saveDocuments() }
+                Divider()
+            }
 
             List {
                 ForEach(Library.rows(documents: manager.documents, groups: manager.groups)) { row in
@@ -252,6 +263,46 @@ struct DocumentListItem: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Save failures
+
+/// Shown at the top of the sidebar while the library can't be written to disk.
+struct SaveFailureBanner: View {
+    let reason: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Changes aren't being saved", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.orange)
+            Text(reason)
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Try Again", action: onRetry)
+                .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.08))
+    }
+}
+
+/// An AppKit alert, like NamePrompt, so it appears reliably over the split view.
+@MainActor
+enum SaveFailureAlert {
+    static func show(reason: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Thesis couldn't save your documents"
+        alert.informativeText = "\(reason)\n\nYour latest changes are still open here but aren't on disk yet. "
+            + "Thesis keeps trying as you write. To be safe, choose File ▸ Back Up All Documents… "
+            + "to save a copy somewhere else."
+        alert.addButton(withTitle: "Continue Writing")
+        alert.runModal()
     }
 }
 

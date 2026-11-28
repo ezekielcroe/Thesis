@@ -26,6 +26,10 @@ final class DocumentManager: ObservableObject {
     /// Non-nil when the save file existed but couldn't be read. Shown to the user.
     @Published var loadErrorMessage: String?
 
+    /// Why the last save failed; nil once a save succeeds. Shown in the sidebar, since the
+    /// writer's latest changes exist only in memory until saving works again.
+    @Published private(set) var saveErrorMessage: String?
+
     /// False only if the save file was unreadable AND we failed to back it up.
     /// In that state, saving would replace the user's only copy with whatever is
     /// in memory (usually nothing), so we refuse.
@@ -339,8 +343,11 @@ final class DocumentManager: ObservableObject {
             // Same format as a .thesis backup of the whole library: documents plus groups.
             let data = try DocumentExport.archiveData(documents, groups: groups, recentlyDeleted: recentlyDeleted)
             try data.write(to: saveURL, options: .atomic)
+            if saveErrorMessage != nil { saveErrorMessage = nil }
         } catch {
             print("Save error: \(error)")
+            let message = error.localizedDescription
+            if saveErrorMessage != message { saveErrorMessage = message }
         }
     }
 

@@ -67,6 +67,21 @@ final class DocumentManagerTests: XCTestCase {
         XCTAssertEqual(String(decoding: kept, as: UTF8.self), "not json")
     }
 
+    func testAFailedSaveIsReportedAndClearsOnceSavingWorks() throws {
+        let manager = DocumentManager(directory: directory)
+        manager.documents = [makeDocument("A")]
+        // A folder where the save file should be: writing it fails.
+        try FileManager.default.createDirectory(at: saveURL, withIntermediateDirectories: true)
+
+        manager.saveDocuments()
+        XCTAssertNotNil(manager.saveErrorMessage)
+
+        try FileManager.default.removeItem(at: saveURL)
+        manager.saveDocuments()
+        XCTAssertNil(manager.saveErrorMessage)
+        XCTAssertEqual(DocumentManager(directory: directory).documents.map(\.title), ["A"])
+    }
+
     // MARK: - Import
 
     func testImportingANewDocumentSelectsIt() {
