@@ -48,6 +48,11 @@ final class DocumentManager: ObservableObject {
     /// unit tests, a throwaway folder instead, so a test run never reads or rewrites the
     /// writer's real documents.
     static var defaultDirectory: URL {
+        // For trying things out without touching the real library:
+        // launch with `-ThesisLibraryFolder Demo` to use a throwaway library of that name.
+        if let folder = UserDefaults.standard.string(forKey: "ThesisLibraryFolder"), !folder.isEmpty {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(folder, isDirectory: true)
+        }
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return FileManager.default.temporaryDirectory
                 .appendingPathComponent("ThesisTestHost-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
