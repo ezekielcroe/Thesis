@@ -45,6 +45,9 @@ final class TestBuffer: TextBuffer {
     func focus() {}
     func flash(_ range: NSRange) {}
     func setHighlight(_ range: NSRange?) { highlight = range }
+    func setSearchHighlight(_ range: NSRange?) { highlight = range }
+    var changeMarks: [ChangeMark] = []
+    func showChanges(_ marks: [ChangeMark]) { changeMarks = marks }
 }
 
 @MainActor

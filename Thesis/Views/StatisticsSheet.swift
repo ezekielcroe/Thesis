@@ -22,9 +22,9 @@ struct StatisticsSheet: View {
     @State private var copiedNote: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Statistics").font(.headline)
+                Text("Statistics").font(.ui(.body, weight: .semibold))
                 Text(title.isEmpty ? "Untitled" : title).foregroundColor(.secondary).lineLimit(1)
                 Spacer()
                 Picker("", selection: $scope) {
@@ -38,22 +38,22 @@ struct StatisticsSheet: View {
             }
             if scope == .selection && context.selection == nil {
                 Text("Select text in Visual mode (v), then open Statistics (⇧⌘I) to analyse just that passage.")
-                    .font(.callout).foregroundColor(.secondary)
+                    .font(.ui(.secondary)).foregroundColor(.secondary)
             }
 
             ScrollView {
                 if let stats = stats {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 16) {
                         totals(stats)
                         Divider()
                         distributions(stats)
                         Divider()
-                        HStack(alignment: .top, spacing: 28) {
+                        HStack(alignment: .top, spacing: 32) {
                             histogram(stats).frame(maxWidth: .infinity, alignment: .topLeading)
                             similarRuns(stats).frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                         Divider()
-                        HStack(alignment: .top, spacing: 28) {
+                        HStack(alignment: .top, spacing: 32) {
                             mostUsedWords(stats).frame(maxWidth: .infinity, alignment: .topLeading)
                             openers(stats).frame(maxWidth: .infinity, alignment: .topLeading)
                         }
@@ -62,7 +62,7 @@ struct StatisticsSheet: View {
                             longest(stats)
                         }
                         Text("Counts cover all text in scope. Everything else covers prose only (headings, code blocks and tables are left out). A selection is widened to whole sentences. Quartiles are interpolated, as in Excel's QUARTILE.INC. The common-word filter is English.")
-                            .font(.caption)
+                            .font(.ui(.meta))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -89,15 +89,15 @@ struct StatisticsSheet: View {
                 .disabled(stats == nil)
                 .help("Copy for Excel, Numbers, Word or Pages")
                 if let note = copiedNote {
-                    Text(note).font(.callout).foregroundColor(.secondary).transition(.opacity)
+                    Text(note).font(.ui(.secondary)).foregroundColor(.secondary).transition(.opacity)
                 }
                 Spacer()
-                Button("Done") { dismiss() }
+                Button("Close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.borderedProminent)
             }
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 760)
         .onAppear {
             if context.selection != nil { scope = .selection }
@@ -149,11 +149,11 @@ struct StatisticsSheet: View {
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.semibold))
+        Text(text).font(.ui(.body, weight: .semibold))
     }
 
     private func emptyNote(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundColor(.secondary)
+        Text(text).font(.ui(.secondary)).foregroundColor(.secondary)
     }
 
     // MARK: - Totals
@@ -175,8 +175,8 @@ struct StatisticsSheet: View {
 
     private func total(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
-            Text(label).font(.caption).foregroundColor(.secondary)
+            Text(value).font(.ui(.title, weight: .semibold)).monospacedDigit()
+            Text(label).font(.ui(.meta)).foregroundColor(.secondary)
         }
     }
 
@@ -198,13 +198,13 @@ struct StatisticsSheet: View {
             GridRow {
                 Text("").gridColumnAlignment(.leading)
                 ForEach(["Mean", "Min", "Q1", "Median", "Q3", "Max", "Range", "IQR", "SD"], id: \.self) {
-                    Text($0).font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                    Text($0).font(.ui(.meta, weight: .semibold)).foregroundColor(.secondary)
                 }
                 Text("")
             }
             ForEach(rows, id: \.0) { row in
                 GridRow {
-                    Text(row.0).font(.system(size: 12)).gridColumnAlignment(.leading)
+                    Text(row.0).font(.ui(.secondary)).gridColumnAlignment(.leading)
                     if let d = row.1 {
                         number(d.mean)
                         number(Double(d.min))
@@ -227,7 +227,7 @@ struct StatisticsSheet: View {
     private func number(_ value: Double) -> Text {
         let rounded = (value * 10).rounded() / 10
         let string = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
-        return Text(string).font(.system(size: 12)).monospacedDigit()
+        return Text(string).font(.ui(.secondary)).monospacedDigit()
     }
 
     // MARK: - Rhythm
@@ -242,47 +242,47 @@ struct StatisticsSheet: View {
                 ForEach(s.sentenceLengthHistogram, id: \.label) { bin in
                     HStack(spacing: 8) {
                         Text(bin.label)
-                            .font(.system(size: 11)).monospacedDigit()
+                            .font(.ui(.meta)).monospacedDigit()
                             .frame(width: 44, alignment: .trailing)
                         GeometryReader { geo in
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.bluePencil.opacity(bin.count == 0 ? 0 : 0.7))
+                                .fill(Color.primary.opacity(bin.count == 0 ? 0 : 0.45))
                                 .frame(width: max(bin.count == 0 ? 0 : 2,
                                                   geo.size.width * CGFloat(bin.count) / CGFloat(peak)))
                         }
                         .frame(height: 12)
                         Text("\(bin.count)")
-                            .font(.system(size: 11)).monospacedDigit()
+                            .font(.ui(.meta)).monospacedDigit()
                             .foregroundColor(.secondary)
                             .frame(width: 30, alignment: .leading)
                     }
                 }
                 Text("words per sentence")
-                    .font(.caption).foregroundColor(.secondary)
+                    .font(.ui(.meta)).foregroundColor(.secondary)
                     .padding(.leading, 52)
             }
         }
     }
 
     private func similarRuns(_ s: ProseStatistics) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Runs of similar-length sentences")
             Text("\(ProseStatistics.minimumRunLength)+ in a row within ±\(ProseStatistics.runTolerance) words; read them aloud.")
-                .font(.caption).foregroundColor(.secondary)
+                .font(.ui(.meta)).foregroundColor(.secondary)
             if s.similarLengthRuns.isEmpty {
                 emptyNote("None. Your sentence lengths vary.")
             } else {
                 ForEach(Array(s.similarLengthRuns.prefix(12).enumerated()), id: \.offset) { _, run in
                     jumpRow(range: run.range) {
                         Text("\(run.lengths.count) sentences")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.ui(.secondary, weight: .semibold))
                         Text(run.lengths.map { String($0) }.joined(separator: " · ") + " words")
-                            .font(.system(size: 11)).monospacedDigit().foregroundColor(.secondary)
+                            .font(.ui(.meta)).monospacedDigit().foregroundColor(.secondary)
                             .lineLimit(1)
                     }
                 }
                 if s.similarLengthRuns.count > 12 {
-                    Text("+ \(s.similarLengthRuns.count - 12) more").font(.caption).foregroundColor(.secondary)
+                    Text("+ \(s.similarLengthRuns.count - 12) more").font(.ui(.meta)).foregroundColor(.secondary)
                 }
             }
         }
@@ -291,10 +291,10 @@ struct StatisticsSheet: View {
     // MARK: - Repetition
 
     private func mostUsedWords(_ s: ProseStatistics) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Most-used words")
             Text("Common words like “the” and “and” left out. Click to find them.")
-                .font(.caption).foregroundColor(.secondary)
+                .font(.ui(.meta)).foregroundColor(.secondary)
             if s.mostUsedWords.isEmpty {
                 emptyNote("No word appears more than once.")
             } else {
@@ -302,14 +302,14 @@ struct StatisticsSheet: View {
                 ForEach(s.mostUsedWords, id: \.word) { item in
                     Button { find(item.word) } label: {
                         HStack(spacing: 8) {
-                            Text(item.word).font(.system(size: 12)).frame(width: 110, alignment: .leading).lineLimit(1)
+                            Text(item.word).font(.ui(.secondary)).frame(width: 110, alignment: .leading).lineLimit(1)
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.bluePencil.opacity(0.7))
+                                    .fill(Color.primary.opacity(0.45))
                                     .frame(width: max(2, geo.size.width * CGFloat(item.count) / CGFloat(peak)))
                             }
                             .frame(height: 10)
-                            Text("\(item.count)").font(.system(size: 11)).monospacedDigit()
+                            Text("\(item.count)").font(.ui(.meta)).monospacedDigit()
                                 .foregroundColor(.secondary).frame(width: 28, alignment: .trailing)
                         }
                         .contentShape(Rectangle())
@@ -322,20 +322,20 @@ struct StatisticsSheet: View {
     }
 
     private func openers(_ s: ProseStatistics) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Sentence openers")
             Text("The first word of each sentence.")
-                .font(.caption).foregroundColor(.secondary)
+                .font(.ui(.meta)).foregroundColor(.secondary)
             if s.openers.isEmpty {
                 emptyNote("Every sentence starts differently.")
             } else {
                 ForEach(s.openers, id: \.word) { item in
                     Button { find(item.word) } label: {
                         HStack(spacing: 8) {
-                            Text(item.word.capitalized).font(.system(size: 12)).frame(width: 110, alignment: .leading).lineLimit(1)
-                            Text("\(item.count)").font(.system(size: 11)).monospacedDigit().foregroundColor(.secondary)
+                            Text(item.word.capitalized).font(.ui(.secondary)).frame(width: 110, alignment: .leading).lineLimit(1)
+                            Text("\(item.count)").font(.ui(.meta)).monospacedDigit().foregroundColor(.secondary)
                             Text(percent(item.count, of: s.proseSentenceCount))
-                                .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                                .font(.ui(.meta, weight: .semibold)).monospacedDigit()
                             Spacer()
                         }
                         .contentShape(Rectangle())
@@ -346,11 +346,11 @@ struct StatisticsSheet: View {
             }
 
             if !s.openerStreaks.isEmpty {
-                Text("In a row").font(.caption.weight(.semibold)).padding(.top, 6)
+                Text("In a row").font(.ui(.meta, weight: .semibold)).padding(.top, 8)
                 ForEach(Array(s.openerStreaks.enumerated()), id: \.offset) { _, streak in
                     jumpRow(range: streak.range) {
                         Text("\(streak.count) in a row start with “\(streak.word.capitalized)”")
-                            .font(.system(size: 12))
+                            .font(.ui(.secondary))
                     }
                 }
             }
@@ -365,15 +365,15 @@ struct StatisticsSheet: View {
     // MARK: - Longest sentences
 
     private func longest(_ s: ProseStatistics) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Longest sentences")
             ForEach(Array(s.longestSentences.enumerated()), id: \.offset) { _, sentence in
                 jumpRow(range: sentence.range) {
                     Text("\(sentence.words)")
-                        .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                        .font(.ui(.secondary, weight: .semibold)).monospacedDigit()
                         .frame(width: 30, alignment: .trailing)
                     Text(sentence.text)
-                        .font(.system(size: 12))
+                        .font(.ui(.secondary))
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -384,7 +384,7 @@ struct StatisticsSheet: View {
     /// A row that closes the sheet and puts the cursor on `range`.
     private func jumpRow<Content: View>(range: NSRange, @ViewBuilder content: () -> Content) -> some View {
         Button { jump(range) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 content()
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.right.circle").foregroundColor(.secondary)
@@ -413,12 +413,12 @@ struct BoxPlot: View {
                 }
                 .stroke(Color.secondary, lineWidth: 1)
                 Rectangle()
-                    .fill(Color.bluePencil.opacity(0.25))
-                    .overlay(Rectangle().stroke(Color.bluePencil, lineWidth: 1))
+                    .fill(Color.primary.opacity(0.1))
+                    .overlay(Rectangle().stroke(Color.secondary, lineWidth: 1))
                     .frame(width: max(1, x(d.q3) - x(d.q1)), height: geo.size.height)
                     .offset(x: x(d.q1))
                 Rectangle()
-                    .fill(Color.bluePencil)
+                    .fill(Color.primary)
                     .frame(width: 2, height: geo.size.height)
                     .offset(x: x(d.median) - 1)
                 Circle()

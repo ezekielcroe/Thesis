@@ -28,10 +28,10 @@ struct MarkdownPreview: NSViewRepresentable {
         textView.isSelectable = true
         textView.isRichText = true
         textView.drawsBackground = true
-        textView.backgroundColor = Theme.paper
+        textView.backgroundColor = Theme.page
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = Theme.paper
-        textView.linkTextAttributes = [.foregroundColor: Theme.bluePencil,
+        scrollView.backgroundColor = Theme.page
+        textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor,
                                        .underlineStyle: NSUnderlineStyle.single.rawValue,
                                        .cursor: NSCursor.pointingHand]
         textView.onClose = onClose

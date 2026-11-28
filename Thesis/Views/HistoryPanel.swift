@@ -12,6 +12,8 @@ struct HistoryPanel: View {
     let onReview: () -> Void
     let onPutInRegister: (String) -> Void
     let onExportLog: (EvolutionLogFormat) -> Void
+    let onAddNote: () -> Void
+    let onShowKeys: () -> Void
     let onClose: () -> Void
 
     /// Changes since the last named snapshot, for the "Now" card; nil until first worked out.
@@ -20,16 +22,20 @@ struct HistoryPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Evolution").font(.system(size: 13, weight: .semibold))
+                Text("Evolution").font(.ui(.body, weight: .semibold))
                 Spacer()
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(.graphite)
+                    Image(systemName: "xmark").font(.ui(.meta, weight: .semibold)).foregroundColor(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Hide Evolution")
                 .help("Hide the Evolution panel (⌘E)")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.leading, 12)
+            .padding(.trailing, 4)
+            .padding(.vertical, 4)
 
             Picker("", selection: $tab) {
                 ForEach(PanelTab.allCases) { Text($0.rawValue).tag($0) }
@@ -51,8 +57,8 @@ struct HistoryPanel: View {
                 }
             }
         }
-        .background(Color.margin)
-        .overlay(alignment: .leading) { Rectangle().fill(Color.rule).frame(width: 1) }
+        .background(Color.pane)
+        .overlay(alignment: .leading) { Rectangle().fill(Color.hairline).frame(width: 1) }
     }
 
     // MARK: - History
@@ -90,7 +96,8 @@ struct HistoryPanel: View {
         Divider().padding(.horizontal, 12)
         if document.snapshots.isEmpty {
             emptyState("No snapshots yet",
-                       "Snapshots are taken as you write (see Settings), or save one with ⌘S.")
+                       "Snapshots are taken as you write (see Settings). A named one marks a stage worth coming back to.",
+                       action: ("Save a Named Snapshot…", onReview))
         }
         ForEach(rows) { row in
             switch row {
@@ -106,28 +113,32 @@ struct HistoryPanel: View {
     /// pause in typing, with the comparison done off the main thread.
     private var workingCard: some View {
         let changed = document.content != (document.latestNamedSnapshot?.content ?? "")
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Circle().fill(changed ? Color.bluePencil : Color.rule).frame(width: 8, height: 8)
-                Text("Now").font(.system(size: 13, weight: .semibold))
+                Text("Now").font(.ui(.body, weight: .semibold))
                 Spacer()
-                Button("Review…", action: onReview)
-                    .font(.system(size: 12))
-                    .buttonStyle(.borderless)
-                    .disabled(!changed)
+                if changed {
+                    Button("Review Changes…", action: onReview)
+                        .buttonStyle(.link)
+                        .font(.ui(.secondary))
+                }
                 Menu {
                     ForEach(EvolutionLogFormat.allCases) { format in
                         Button(format.menuTitle) { onExportLog(format) }
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("Export Evolution Log")
                 .help("Export the evolution log as a document")
             }
             Text(workingSummary)
-                .font(.system(size: 12))
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
         }
         .padding(12)
@@ -157,16 +168,16 @@ struct HistoryPanel: View {
 
     private func namedCard(_ snapshot: Snapshot) -> some View {
         let changes = document.changes(from: document.namedSnapshot(before: snapshot), to: snapshot)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "flag.fill").font(.system(size: 10)).foregroundColor(.bluePencil)
-                Text(snapshot.name ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Image(systemName: "flag").font(.ui(.meta)).foregroundColor(.secondary)
+                Text(snapshot.name ?? "").font(.ui(.body, weight: .semibold)).lineLimit(1)
                 Spacer()
                 Text(snapshot.timestamp.formatted(date: .abbreviated, time: .shortened))
-                    .font(.system(size: 11)).foregroundColor(.secondary)
+                    .font(.ui(.meta)).foregroundColor(.secondary)
             }
             if !snapshot.note.isEmpty {
-                Text(snapshot.note).font(.system(size: 12)).foregroundColor(.secondary)
+                Text(snapshot.note).font(.ui(.secondary)).foregroundColor(.secondary)
             }
             if !changes.isEmpty {
                 DisclosureGroup {
@@ -177,14 +188,13 @@ struct HistoryPanel: View {
                     }
                     .padding(.top, 4)
                 } label: {
-                    Text(summary(changes)).font(.system(size: 12))
+                    Text(summary(changes)).font(.ui(.secondary))
                 }
             }
-            Button("Restore") { onRestore(snapshot) }
-                .font(.system(size: 12))
-                .buttonStyle(.borderless)
-                .foregroundColor(.bluePencil)
-                .help("Bring this version back (you can undo with u)")
+            Button("Restore This Version") { onRestore(snapshot) }
+                .font(.ui(.secondary))
+                .buttonStyle(.link)
+                .help("Bring this version back. The current text is kept as a snapshot first, and u undoes it.")
         }
         .padding(12)
     }
@@ -195,17 +205,18 @@ struct HistoryPanel: View {
                 ForEach(run) { snapshot in
                     HStack {
                         Text(snapshot.timestamp.formatted(date: .abbreviated, time: .shortened))
-                            .font(.system(size: 12))
+                            .font(.ui(.secondary))
                         Spacer()
                         Button("Restore") { onRestore(snapshot) }
-                            .font(.system(size: 11))
-                            .buttonStyle(.borderless)
+                            .font(.ui(.secondary))
+                            .buttonStyle(.link)
+                            .help("Bring this version back (u undoes it)")
                     }
                 }
             }
         } label: {
             Text(run.count == 1 ? "1 automatic snapshot" : "\(run.count) automatic snapshots")
-                .font(.system(size: 12))
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
         }
         .padding(12)
@@ -224,40 +235,42 @@ struct HistoryPanel: View {
     @ViewBuilder private var darlingsTab: some View {
         if document.darlings.isEmpty {
             emptyState("No darlings yet",
-                       "Text you cut (d, c or ⌘X) appears here straight away; sentences removed any other way are added when a snapshot is taken.")
+                       "Text you cut (d, c or ⌘X) appears here straight away, so nothing you wrote is lost. Sentences removed any other way are added when a snapshot is taken.",
+                       action: ("Show the Keys", onShowKeys))
         }
         ForEach(document.darlings.reversed()) { darling in
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Image(systemName: "scissors").font(.system(size: 11)).foregroundColor(.redPencil)
+                    Image(systemName: "scissors").font(.ui(.meta)).foregroundColor(.cut)
+                        .accessibilityLabel("Cut")
                     Text(darling.cutAt.formatted(.relative(presentation: .named)))
-                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .font(.ui(.meta)).foregroundColor(.secondary)
                     if darling.isPending {
                         Text("Just cut")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.redPencil)
+                            .font(.ui(.meta, weight: .medium))
+                            .foregroundColor(.secondary)
                             .help("Kept at the next snapshot, unless the text is back in the document by then")
                     }
                     Spacer()
                 }
-                Text(darling.text).font(.prose(14)).foregroundColor(.ink).lineSpacing(2).textSelection(.enabled)
+                Text(darling.text).font(.prose(Theme.TextSize.subheading.rawValue)).lineSpacing(2).textSelection(.enabled)
                 if let replacement = darling.replacedBy {
                     Text("Became: \(replacement)")
-                        .font(.system(size: 12)).foregroundColor(.secondary).lineLimit(3)
+                        .font(.ui(.secondary)).foregroundColor(.secondary).lineLimit(3)
                 }
                 if let reason = document.reason(for: darling.fingerprint) {
-                    Text("Why: \(reason)").font(.system(size: 12).italic()).foregroundColor(.secondary)
+                    Text("Why: \(reason)").font(.ui(.secondary).italic()).foregroundColor(.secondary)
                 }
-                HStack(spacing: 10) {
-                    Button("Put in register") { onPutInRegister(darling.text) }
+                HStack(spacing: 12) {
+                    Button("Put in Register") { onPutInRegister(darling.text) }
+                        .help("Then press p in the text to put it back")
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(darling.text, forType: .string)
                     }
                 }
-                .font(.system(size: 12))
-                .buttonStyle(.borderless)
-                .foregroundColor(.bluePencil)
+                .font(.ui(.secondary))
+                .buttonStyle(.link)
             }
             .padding(12)
             Divider().padding(.horizontal, 12)
@@ -268,17 +281,19 @@ struct HistoryPanel: View {
 
     @ViewBuilder private var notesTab: some View {
         if document.notes.isEmpty {
-            emptyState("No notes yet", "In Normal mode press m then w, c, s or p to note a word, clause, sentence or paragraph.")
+            emptyState("No notes yet",
+                       "Notes stay attached to the words they're about as you edit. In Normal mode, m then w, c, s or p notes a word, clause, sentence or paragraph.",
+                       action: ("Add a Note to This Paragraph", onAddNote))
         }
         let open = document.notes.filter { !$0.resolved }.sorted { $0.location < $1.location }
         let resolved = document.notes.filter { $0.resolved }
         ForEach(open) { noteCard($0) }
         if !resolved.isEmpty {
             Text("Resolved")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.ui(.secondary, weight: .semibold))
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 12)
-                .padding(.top, 10)
+                .padding(.top, 8)
             ForEach(resolved) { noteCard($0) }
         }
     }
@@ -287,36 +302,52 @@ struct HistoryPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Label(note.category.displayName, systemImage: note.category.icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(note.resolved ? .secondary : .bluePencil)
+                    .font(.ui(.meta, weight: .semibold))
+                    .foregroundColor(.secondary)
                 Spacer()
                 if !note.isDetached {
-                    Button { onJump(note.range) } label: { Image(systemName: "location") }
-                        .buttonStyle(.borderless)
-                        .help("Go to the annotated text")
+                    Button { onJump(note.range) } label: {
+                        Image(systemName: "arrow.right.to.line")
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Go to the Text")
+                    .help("Go to the text this note is about")
                 }
             }
             Text(note.isDetached ? "(text removed) “\(note.anchorText)”" : "“\(note.anchorText)”")
-                .font(.prose(13).italic())
+                .font(.prose(Theme.TextSize.body.rawValue).italic())
                 .foregroundColor(.secondary)
                 .lineLimit(2)
-            Text(note.text).font(.system(size: 13)).foregroundColor(.ink).opacity(note.resolved ? 0.5 : 1)
-            HStack(spacing: 10) {
+            Text(note.text).font(.ui(.body)).foregroundColor(note.resolved ? .secondary : .primary)
+            HStack(spacing: 12) {
                 Button(note.resolved ? "Reopen" : "Resolve") { document.setResolved(note.id, !note.resolved) }
-                Button("Delete") { document.deleteNote(note.id) }.foregroundColor(.redPencil)
+                Button("Delete…") {
+                    let excerpt = note.text.count > 80 ? String(note.text.prefix(80)) + "…" : note.text
+                    if Confirmation.destructive("Delete this note?", message: "“\(excerpt)” will be deleted. This can't be undone.",
+                                                confirm: "Delete Note") {
+                        document.deleteNote(note.id)
+                    }
+                }
             }
-            .font(.system(size: 11))
-            .buttonStyle(.borderless)
+            .font(.ui(.secondary))
+            .buttonStyle(.link)
         }
         .padding(12)
     }
 
-    private func emptyState(_ title: String, _ subtitle: String) -> some View {
-        VStack(spacing: 6) {
-            Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
-            Text(subtitle).font(.system(size: 12)).foregroundColor(.secondary).multilineTextAlignment(.center)
+    /// What belongs here, why it's worth having, and the action that starts it.
+    private func emptyState(_ title: String, _ subtitle: String, action: (String, () -> Void)) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.ui(.body, weight: .semibold))
+            Text(subtitle).font(.ui(.secondary)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action.0, action: action.1)
+                .controlSize(.small)
+                .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity)
-        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
     }
 }

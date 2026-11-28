@@ -21,7 +21,7 @@ final class MarkdownStyler {
     }
 
     private var baseAttributes: [NSAttributedString.Key: Any] {
-        [.font: baseFont, .foregroundColor: Theme.ink, .paragraphStyle: baseParagraphStyle]
+        [.font: baseFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: baseParagraphStyle]
     }
 
     /// Restyles everything (on load, or when the setting is switched). Not for use while
@@ -89,7 +89,7 @@ final class MarkdownStyler {
             storage.addAttribute(.font, value: font, range: line)
             dim(storage, NSRange(location: line.location + leading, length: min(level + 1, line.length - leading)))
         case .quote:
-            storage.addAttribute(.foregroundColor, value: Theme.graphite, range: line)
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
             storage.addAttribute(.font, value: withTraits(baseFont, size: nil, bold: false, italic: true), range: line)
             dim(storage, NSRange(location: line.location + leading, length: 1))
         case .listItem:
@@ -97,7 +97,7 @@ final class MarkdownStyler {
             let markerLength = (trimmed.first.map { "-*+".contains($0) } ?? false)
                 ? 1
                 : trimmed.prefix(while: { $0.isNumber }).utf16.count + 1
-            storage.addAttribute(.foregroundColor, value: Theme.graphite,
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                  range: NSRange(location: line.location + leading, length: markerLength))
         case .table:
             storage.addAttribute(.font, value: monospaced(), range: line)
@@ -143,9 +143,9 @@ final class MarkdownStyler {
                 case .code:
                     storage.addAttribute(.font, value: monospaced(), range: whole)
                     storage.addAttribute(.backgroundColor,
-                                         value: Theme.margin, range: whole)
+                                         value: Theme.pane, range: whole)
                 case .link:
-                    storage.addAttribute(.foregroundColor, value: Theme.bluePencil, range: inner)
+                    storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inner)
                 }
                 // Markers: everything in the match outside the inner text.
                 dim(storage, NSRange(location: whole.location, length: inner.location - whole.location))

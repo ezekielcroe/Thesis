@@ -1,5 +1,6 @@
 // EditorView.swift — Thesis
-// One document: title, the modal editor, the status bar, and the Evolution panel.
+// One document: its title, the page (Text, Preview or Trace), the status line, and the
+// Evolution panel.
 
 import SwiftUI
 import Combine
@@ -12,7 +13,7 @@ struct EditorView: View {
     @AppStorage(PaneLayout.showPanelKey) private var showingPanel = false
     @AppStorage(MarkdownSettings.styleEditorKey) private var markdownStyling = true
     @State private var panelTab: PanelTab = .history
-    @State private var showingPreview = false
+    @State private var pageView: PageView = .text
     /// False when the window is too narrow for the Evolution panel (see PaneLayout).
     let panelFits: Bool
 
@@ -25,21 +26,38 @@ struct EditorView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                pageTitle
+                PageTitle(document: document,
+                          isEditing: documentManager.renaming == .title(document.id),
+                          onBegin: { documentManager.requestName(for: document) },
+                          onCommit: { name in
+                              documentManager.commitRename(.title(document.id), to: name)
+                              engine.focusEditor()
+                          },
+                          onCancel: {
+                              documentManager.cancelRename()
+                              engine.focusEditor()
+                          })
+                    .opacity(pageView == .text ? 1 : 0)
                 ZStack(alignment: .topTrailing) {
-                    // The editor stays alive under the preview, so undo history,
+                    // The editor stays alive under Preview and Trace, so undo history,
                     // the cursor and the mode survive switching back and forth.
                     EditorTextView(document: document, engine: engine, markdownStyling: markdownStyling)
-                    if let op = engine.pendingOperator, !showingPreview {
+                    if let op = engine.pendingOperator, pageView == .text {
                         OperatorHelp(op: op).padding(16)
                     }
-                    if showingPreview {
+                    switch pageView {
+                    case .text:
+                        EmptyView()
+                    case .preview:
                         MarkdownPreview(title: document.title, markdown: document.content,
-                                        onClose: { togglePreview() })
+                                        onClose: { show(.text) })
+                    case .trace:
+                        TraceView(document: document, onClose: { show(.text) },
+                                  onSaveSnapshot: { show(.text); engine.openReview() })
                     }
                 }
                 StatusBar(
-                    isPreviewing: showingPreview,
+                    pageView: pageView,
                     mode: engine.mode,
                     pending: engine.pending,
                     message: engine.message,
@@ -49,15 +67,11 @@ struct EditorView: View {
                     openNotes: document.notes.filter { !$0.resolved }.count,
                     searchMatchCount: engine.searchMatchCount,
                     onShowStatistics: { engine.openStatistics() },
-                    onShowNotes: {
-                        panelTab = .notes
-                        showingPanel = true
-                        DispatchQueue.main.async { PaneLayout.makeRoom() }
-                    }
+                    onShowNotes: { showPanel(.notes) }
                 )
             }
-            .background(Color.paper)
-            .frame(minWidth: 480)
+            .background(Color.page)
+            .frame(minWidth: PaneLayout.editorWidth)
 
             if showingPanel && panelFits {
                 HistoryPanel(
@@ -68,6 +82,8 @@ struct EditorView: View {
                     onReview: { engine.openReview() },
                     onPutInRegister: { engine.putInRegister($0) },
                     onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
+                    onAddNote: { engine.noteCurrentParagraph() },
+                    onShowKeys: { engine.showHelp() },
                     onClose: { showingPanel = false }
                 )
                 .frame(minWidth: PaneLayout.panelWidth, idealWidth: 340, maxWidth: 440)
@@ -75,6 +91,13 @@ struct EditorView: View {
         }
         .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
         .toolbar { toolbarItems }
+        // ⇧⌘P steps Text → Preview → Trace (a toolbar control can't carry its own shortcut).
+        .background(
+            Button("Next Page View") { show(pageView.next) }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .opacity(0)
+                .accessibilityHidden(true)
+        )
         .sheet(item: $engine.activeSheet) { sheet in
             switch sheet {
             case .review:
@@ -99,12 +122,8 @@ struct EditorView: View {
         // @Published notifies *before* storing the new value, so each request is cleared
         // on the next turn; clearing it inside the handler would be overwritten.
         .onReceive(engine.$panelRequest.compactMap { $0 }) { tab in
-            panelTab = tab
-            showingPanel = true
-            DispatchQueue.main.async {
-                engine.panelRequest = nil
-                PaneLayout.makeRoom()
-            }
+            showPanel(tab)
+            DispatchQueue.main.async { engine.panelRequest = nil }
         }
         .onReceive(engine.$renameRequested.filter { $0 }) { _ in
             DispatchQueue.main.async {
@@ -118,10 +137,10 @@ struct EditorView: View {
                 openProgress()
             }
         }
-        .onReceive(engine.$previewRequested.filter { $0 }) { _ in
+        .onReceive(engine.$pageViewRequest.compactMap { $0 }) { requested in
             DispatchQueue.main.async {
-                engine.previewRequested = false
-                togglePreview()
+                engine.pageViewRequest = nil
+                show(requested == pageView ? .text : requested)
             }
         }
         .onReceive(engine.$exportRequest.compactMap { $0 }) { request in
@@ -137,55 +156,32 @@ struct EditorView: View {
         .onDisappear { engine.flushSnapshots() }
     }
 
-    /// The title as a running head, lined up with the text column, quiet enough not to
-    /// compete with the document's own headings. Click to rename.
-    private var pageTitle: some View {
-        Button {
-            documentManager.requestName(for: document)
-        } label: {
-            Text(document.title.isEmpty ? "Untitled" : document.title)
-                .font(.custom("Charter", size: 15).italic())
-                .foregroundColor(.graphite)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: Theme.measure - 10, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Rename (⇧⌘R or :rename)")
-        .padding(.horizontal, 69)
-        .padding(.top, 22)
-        .padding(.bottom, 0)
-        .frame(maxWidth: .infinity)
-        .opacity(showingPreview ? 0 : 1)
-    }
-
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         // Trailing end of the toolbar, where Mac apps keep their actions.
         ToolbarItemGroup(placement: .automatic) {
+            Picker("Page", selection: Binding(get: { pageView }, set: { show($0) })) {
+                ForEach(PageView.allCases) { view in
+                    Label(view.title, systemImage: view.icon).tag(view)
+                }
+            }
+            .pickerStyle(.segmented)
+            .help("Show the Text, the formatted Preview, or Trace: what changed since the last named snapshot (⇧⌘P steps through them)")
+
             Button {
                 engine.openStatistics()
             } label: {
-                Label("Statistics", systemImage: "chart.bar.xaxis")
+                Label("Show Statistics", systemImage: "chart.bar.xaxis")
             }
             .keyboardShortcut("i", modifiers: [.command, .shift])
-            .help("Statistics: sentence lengths, rhythm and repeated words (⇧⌘I or :stats)")
+            .help("Show statistics: sentence lengths, rhythm and repeated words (⇧⌘I or :stats)")
 
             Button {
                 openProgress()
             } label: {
-                Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
+                Label("Show Progress", systemImage: "chart.line.uptrend.xyaxis")
             }
-            .help("Progress: your pace and milestone for this project (:progress)")
-
-            Button {
-                togglePreview()
-            } label: {
-                Label(showingPreview ? "Edit" : "Preview", systemImage: showingPreview ? "pencil.line" : "eye")
-            }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
-            .help(showingPreview ? "Back to the text (Esc or ⇧⌘P)" : "Show the formatted document (⇧⌘P or :preview)")
+            .help("Show progress: your pace and milestone for this project (:progress)")
 
             Menu {
                 ForEach(ExportFormat.allCases) { format in
@@ -204,7 +200,7 @@ struct EditorView: View {
                 showingPanel.toggle()
                 if showingPanel { DispatchQueue.main.async { PaneLayout.makeRoom() } }
             } label: {
-                Label("Evolution", systemImage: "sidebar.right")
+                Label(showingPanel ? "Hide Evolution" : "Show Evolution", systemImage: "sidebar.right")
             }
             .keyboardShortcut("e", modifiers: [.command])
             .help(showingPanel ? "Hide the Evolution panel (⌘E)" : "Show history, darlings and notes (⌘E)")
@@ -215,14 +211,19 @@ struct EditorView: View {
         openWindow(id: ProgressWindow.windowID, value: documentManager.progressScope(for: document))
     }
 
-    private func togglePreview() {
-        if showingPreview {
-            showingPreview = false
-            DispatchQueue.main.async { engine.focusEditor() }
-        } else {
-            engine.prepareForPreview()
-            showingPreview = true
-        }
+    private func showPanel(_ tab: PanelTab) {
+        panelTab = tab
+        showingPanel = true
+        DispatchQueue.main.async { PaneLayout.makeRoom() }
+    }
+
+    /// Switches the page. Leaving the text drops selections and pending keys; coming back
+    /// gives the keyboard back to it.
+    private func show(_ view: PageView) {
+        guard view != pageView else { return }
+        if pageView == .text { engine.prepareForPreview() }
+        pageView = view
+        if view == .text { DispatchQueue.main.async { engine.focusEditor() } }
     }
 
     private var snapshotInfo: String {
@@ -232,6 +233,65 @@ struct EditorView: View {
             return "Saved “\(named.name ?? "")” \(when)"
         }
         return "Snapshot \(when)"
+    }
+}
+
+// MARK: - The title
+
+/// The title as a running head, lined up with the text column, quiet enough not to
+/// compete with the document's own headings. Click it (or ⇧⌘R, :rename) to rename it in
+/// place: the field takes exactly the text's box, so nothing moves. Return saves, Esc
+/// cancels.
+struct PageTitle: View {
+    @ObservedObject var document: Document
+    let isEditing: Bool
+    let onBegin: () -> Void
+    let onCommit: (String) -> Void
+    let onCancel: () -> Void
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var font: Font { .custom("Charter", size: Theme.TextSize.subheading.rawValue).italic() }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Button(action: onBegin) {
+                Text(document.title.isEmpty ? "Untitled" : document.title)
+                    .font(font)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Rename (⇧⌘R or :rename)")
+            .opacity(isEditing ? 0 : 1)
+
+            if isEditing {
+                TextField("Untitled", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(font)
+                    .focused($focused)
+                    .onSubmit { onCommit(draft) }
+                    .onExitCommand(perform: onCancel)
+                    .accessibilityLabel("Title")
+                    .onAppear {
+                        draft = document.title == "Untitled" ? "" : document.title
+                        focused = true
+                    }
+                    .onChange(of: focused) { _, isFocused in
+                        if !isFocused { onCommit(draft) }   // clicking away keeps what was typed
+                    }
+            }
+        }
+        .frame(maxWidth: Theme.measure - 10, alignment: .leading)
+        // Lined up with the text: the editor's gutter plus its 5 pt line padding (an optical
+        // offset, not a spacing step).
+        .padding(.horizontal, Theme.gutter + 5)
+        .padding(.top, 24)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -245,62 +305,34 @@ struct OperatorHelp: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("\(op.displayName)…")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.ink)
+                .font(.ui(.secondary, weight: .semibold))
             ForEach(Self.objects, id: \.key) { item in
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(item.key)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.bluePencil)
+                        .font(.system(size: Theme.TextSize.body.rawValue, weight: .semibold, design: .monospaced))
                         .frame(width: 12)
-                    Text(item.name).font(.system(size: 12)).foregroundColor(.graphite)
+                    Text(item.name).font(.ui(.secondary)).foregroundColor(.secondary)
                 }
             }
             Text("Esc to cancel")
-                .font(.system(size: 11))
-                .foregroundColor(.graphite)
-                .padding(.top, 2)
+                .font(.ui(.meta))
+                .foregroundColor(.secondary)
+                .padding(.top, 4)
         }
         .padding(12)
-        .background(Color.paper)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.rule))
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.hairline))
         .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
     }
-}
-
-// MARK: - Mode colours
-
-extension EditorMode {
-    /// The margin rule beside the paragraph being worked on: quiet graphite while
-    /// writing, blue pencil while editing, the highlighter's edge while selecting.
-    var ruleColor: NSColor {
-        switch self {
-        case .insert: return Theme.graphite.withAlphaComponent(0.4)
-        case .normal: return Theme.bluePencil
-        case .visual: return Theme.highlighterEdge
-        case .command, .search: return Theme.graphite
-        }
-    }
-
-    var caretColor: NSColor {
-        switch self {
-        case .insert: return Theme.ink
-        case .normal: return Theme.bluePencil
-        case .visual: return Theme.highlighterEdge
-        case .command, .search: return Theme.graphite
-        }
-    }
-
-    var color: Color { Color(nsColor: ruleColor) }
 }
 
 // MARK: - Status line
 
 struct StatusBar: View {
-    var isPreviewing = false
+    var pageView: PageView = .text
     let mode: EditorMode
     let pending: PendingKey
     let message: String?
@@ -313,71 +345,65 @@ struct StatusBar: View {
     var onShowNotes: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 14) {
-            modeMark
+        HStack(spacing: 16) {
+            modeLabel
             if let message = message {
-                Text(message).foregroundColor(.ink).lineLimit(1)
+                Text(message).lineLimit(1)
             } else {
-                HStack(spacing: 6) {
-                    if hasUnsnapshottedChanges {
-                        Circle().fill(Color.bluePencil).frame(width: 5, height: 5)
-                            .help("Changes since the last snapshot")
-                    }
-                    Text(snapshotInfo).foregroundColor(.graphite).lineLimit(1)
-                }
+                Text(snapshotInfo + (hasUnsnapshottedChanges ? ", edited since" : ""))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
             Spacer(minLength: 12)
             if openNotes > 0 {
-                Button { onShowNotes?() } label: {
-                    Text(openNotes == 1 ? "1 open note" : "\(openNotes) open notes")
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.bluePencil)
-                .help("Show notes")
+                Button(openNotes == 1 ? "1 Open Note" : "\(openNotes) Open Notes") { onShowNotes?() }
+                    .buttonStyle(.link)
+                    .help("Show notes")
             }
             Button { onShowStatistics?() } label: {
                 Text("\(stats.words.formatted()) words")
             }
             .buttonStyle(.plain)
-            .foregroundColor(.graphite)
+            .foregroundColor(.secondary)
             .help("\(stats.paragraphs) paragraphs, \(stats.sentences) sentences. Click for statistics (⇧⌘I).")
         }
-        .font(.system(size: 12))
+        .font(.ui(.secondary))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Color.paper)
-        .overlay(alignment: .top) { Rectangle().fill(Color.rule).frame(height: 1) }
+        .background(Color.page)
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
     }
 
-    /// A short rule in the mode's colour (the same mark as in the margin), then its name.
-    private var modeMark: some View {
-        HStack(spacing: 7) {
-            RoundedRectangle(cornerRadius: 1.5)
-                .fill(isPreviewing ? Color.graphite : mode.color)
-                .frame(width: 3, height: 13)
+    /// The mode's name, after a small copy of the caret's shape: a block in Normal and
+    /// Visual mode, a bar while writing.
+    private var modeLabel: some View {
+        HStack(spacing: 8) {
+            if pageView == .text {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(mode == .insert ? Color.accentColor : Color.accentColor.opacity(0.45))
+                    .frame(width: mode == .insert ? 2 : 8, height: 12)
+                    .accessibilityHidden(true)
+            }
             switch mode {
-            case .command(let text) where !isPreviewing:
-                Text(":" + text)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundColor(.ink)
-            case .search(let query) where !isPreviewing:
-                Text("/" + query)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundColor(.ink)
+            case .command(let text) where pageView == .text:
+                Text(":" + text).font(.system(size: Theme.TextSize.secondary.rawValue, design: .monospaced))
+            case .search(let query) where pageView == .text:
+                Text("/" + query).font(.system(size: Theme.TextSize.secondary.rawValue, design: .monospaced))
                 if !query.isEmpty {
-                    Text(searchMatchCount == 1 ? "1 match" : "\(searchMatchCount) matches")
-                        .foregroundColor(.graphite)
+                    Text(searchMatchCount == 1 ? "1 match" : "\(searchMatchCount) matches").foregroundColor(.secondary)
                 }
             default:
-                Text(modeName)
-                    .fontWeight(.medium)
-                    .foregroundColor(.ink)
+                Text(modeName).fontWeight(.medium)
             }
         }
     }
 
     private var modeName: String {
-        if isPreviewing { return "Preview" }
+        switch pageView {
+        case .preview: return "Preview"
+        case .trace: return "Trace"
+        case .text: break
+        }
         switch pending {
         case .op(let op): return "\(op.displayName)…"
         case .g: return "g…"

@@ -58,7 +58,11 @@ struct ContentView: View {
                 set: { if !$0 { documentManager.loadErrorMessage = nil } }
             )
         ) {
-            Button("OK", role: .cancel) {}
+            Button("Copy Error Details") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(documentManager.loadErrorMessage ?? "", forType: .string)
+            }
+            Button("Close", role: .cancel) {}
         } message: {
             Text(documentManager.loadErrorMessage ?? "")
         }
@@ -76,7 +80,7 @@ struct DocumentSidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Library")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.ui(.body, weight: .semibold))
                     .foregroundColor(.secondary)
                 Spacer()
                 Menu {
@@ -91,8 +95,8 @@ struct DocumentSidebar: View {
                 .help("New document (⌘N), project or shelf")
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
 
             if let reason = manager.saveErrorMessage {
                 SaveFailureBanner(reason: reason) { manager.saveDocuments() }
@@ -140,22 +144,29 @@ struct DocumentSidebar: View {
     private var recentlyDeletedSection: some View {
         Section(isExpanded: $showingRecentlyDeleted) {
             ForEach(manager.recentlyDeleted) { doc in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(doc.title.isEmpty ? "Untitled" : doc.title)
-                        .font(.system(size: 13))
+                        .font(.ui(.body))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                     if let deletedAt = doc.deletedAt {
                         Text("Deleted \(deletedAt.formatted(.relative(presentation: .named)))")
-                            .font(.system(size: 10))
+                            .font(.ui(.meta))
                             .foregroundColor(.secondary)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 4)
                 .contextMenu {
                     Button("Restore") { manager.restoreDocument(doc) }
                     Divider()
-                    Button("Delete Permanently", role: .destructive) { manager.deletePermanently(doc) }
+                    Button("Delete Permanently…", role: .destructive) {
+                        let title = doc.title.isEmpty ? "Untitled" : doc.title
+                        if Confirmation.destructive("Delete “\(title)” permanently?",
+                                                    message: "Its text and its whole history (snapshots, darlings and notes) will be gone. This can't be undone.",
+                                                    confirm: "Delete Permanently") {
+                            manager.deletePermanently(doc)
+                        }
+                    }
                 }
                 .onTapGesture(count: 2) { manager.restoreDocument(doc) }
                 .help("Double-click or right-click ▸ Restore to put it back")
@@ -165,11 +176,18 @@ struct DocumentSidebar: View {
                 Label("Recently Deleted", systemImage: "trash")
                 Spacer()
                 Text("\(manager.recentlyDeleted.count)")
-                    .font(.system(size: 10))
+                    .font(.ui(.meta))
                     .foregroundColor(.secondary)
             }
             .contextMenu {
-                Button("Empty Recently Deleted", role: .destructive) { manager.emptyRecentlyDeleted() }
+                Button("Empty Recently Deleted…", role: .destructive) {
+                    let count = manager.recentlyDeleted.count
+                    if Confirmation.destructive("Empty Recently Deleted?",
+                                                message: "\(count == 1 ? "1 document" : "\(count) documents"), with their whole history, will be deleted permanently. This can't be undone.",
+                                                confirm: "Empty Recently Deleted") {
+                        manager.emptyRecentlyDeleted()
+                    }
+                }
             }
             .help("Deleted documents are kept here, with their history, for 30 days")
         }
@@ -178,13 +196,16 @@ struct DocumentSidebar: View {
     // MARK: - Rows
 
     private func documentRow(_ doc: Document, depth: Int) -> some View {
-        DocumentListItem(document: doc)
-            .padding(.leading, CGFloat(depth) * 14)
+        DocumentListItem(document: doc,
+                         isRenaming: manager.renaming == .sidebar(doc.id),
+                         onCommit: { manager.commitRename(.sidebar(doc.id), to: $0) },
+                         onCancel: { manager.cancelRename() })
+            .padding(.leading, CGFloat(depth) * 16)
             .tag(doc.id)
             // Drag a document onto a shelf or project to move it there.
             .draggable(doc.id.uuidString)
             .contextMenu {
-                Button("Rename…") { manager.requestName(for: doc) }
+                Button("Rename") { manager.renaming = .sidebar(doc.id) }
                 Menu("Move to") {
                     if Library.groupID(of: doc, in: manager.groups) != nil {
                         Button("Top Level") { manager.move(doc, toGroup: nil) }
@@ -215,31 +236,34 @@ struct DocumentSidebar: View {
 
     private func groupRow(_ group: LibraryGroup, depth: Int) -> some View {
         let count = Library.allDocuments(in: group, documents: manager.documents, groups: manager.groups).count
-        return HStack(spacing: 6) {
+        return HStack(spacing: 8) {
             Button {
                 manager.toggleCollapsed(group.id)
             } label: {
                 Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .frame(width: 12, height: 16)
+                    .font(.ui(.meta, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(group.isCollapsed ? "Expand \(group.name)" : "Collapse \(group.name)")
+            .padding(.leading, -8)
             Image(systemName: group.kind.icon)
-                .font(.system(size: 12))
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
                 .frame(width: 16)
-            Text(group.name)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
+            InlineName(text: group.name, font: .ui(.body, weight: .semibold),
+                       isEditing: manager.renaming == .group(group.id),
+                       onCommit: { manager.commitRename(.group(group.id), to: $0) },
+                       onCancel: { manager.cancelRename() })
             Spacer()
             Text("\(count)")
-                .font(.system(size: 11).monospacedDigit())
+                .font(.ui(.meta).monospacedDigit())
                 .foregroundColor(.secondary)
                 .help(count == 1 ? "1 document" : "\(count) documents")
         }
-        .padding(.leading, CGFloat(depth) * 14)
-        .padding(.vertical, 3)
+        .padding(.leading, CGFloat(depth) * 16)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { manager.toggleCollapsed(group.id) }
         .dropDestination(for: String.self) { items, _ in
@@ -254,7 +278,7 @@ struct DocumentSidebar: View {
             if group.kind == .shelf {
                 Button("New Project on This Shelf") { manager.createGroup(.project, onShelf: group.id) }
             }
-            Button("Rename…") { manager.renameGroup(group.id) }
+            Button("Rename") { manager.renameGroup(group.id) }
             if group.kind == .project {
                 Button("Progress…") { openWindow(id: ProgressWindow.windowID, value: ProgressScope.project(group.id)) }
             }
@@ -276,33 +300,82 @@ struct DocumentSidebar: View {
                 }
             }
             Divider()
-            Button("Remove \(group.kind.displayName) (Keep Its Documents)") { manager.removeGroup(group.id) }
+            Button("Remove \(group.kind.displayName)…") {
+                let kind = group.kind.displayName.lowercased()
+                if Confirmation.destructive("Remove the \(kind) “\(group.name)”?",
+                                            message: "Its documents stay in the library, moved up a level. Only the \(kind) itself goes.",
+                                            confirm: "Remove \(group.kind.displayName)") {
+                    manager.removeGroup(group.id)
+                }
+            }
         }
     }
 }
 
 struct DocumentListItem: View {
     @ObservedObject var document: Document
+    var isRenaming = false
+    var onCommit: (String) -> Void = { _ in }
+    var onCancel: () -> Void = {}
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(document.title.isEmpty ? "Untitled" : document.title)
-                    .font(.system(size: 13))
-                    .lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                InlineName(text: document.title.isEmpty ? "Untitled" : document.title, font: .ui(.body),
+                           isEditing: isRenaming, onCommit: onCommit, onCancel: onCancel)
                 if let words = document.activity?.last?.totalWords, words > 0 {
                     Text(words == 1 ? "1 word" : "\(words.formatted()) words")
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(.ui(.meta).monospacedDigit())
                         .foregroundColor(.secondary)
                 }
             }
             Spacer(minLength: 4)
             if document.hasUnsnapshottedChanges {
-                Circle().fill(Color.bluePencil).frame(width: 5, height: 5)
+                Circle().fill(Color.secondary).frame(width: 6, height: 6)
                     .help("Changes since the last snapshot")
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Renaming in place
+
+/// A name that becomes a text field in exactly the same box when renaming, so nothing
+/// around it moves. Return saves, Esc cancels, clicking away keeps what was typed.
+struct InlineName: View {
+    let text: String
+    let font: Font
+    let isEditing: Bool
+    let onCommit: (String) -> Void
+    let onCancel: () -> Void
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Text(text)
+                .font(font)
+                .lineLimit(1)
+                .opacity(isEditing ? 0 : 1)
+            if isEditing {
+                TextField("Name", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(font)
+                    .focused($focused)
+                    .onSubmit { onCommit(draft) }
+                    .onExitCommand(perform: onCancel)
+                    .accessibilityLabel("Name")
+                    .onAppear {
+                        draft = text
+                        focused = true
+                    }
+                    .onChange(of: focused) { _, isFocused in
+                        if !isFocused { onCommit(draft) }
+                    }
+            }
+        }
     }
 }
 
@@ -314,12 +387,14 @@ struct SaveFailureBanner: View {
     let onRetry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Changes aren't being saved", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.redPencil)
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text("Changes aren't being saved").font(.ui(.secondary, weight: .semibold))
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
+            }
             Text(reason)
-                .font(.system(size: 11))
+                .font(.ui(.meta))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Try Again", action: onRetry)
@@ -327,11 +402,12 @@ struct SaveFailureBanner: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.redPencil.opacity(0.08))
+        .background(Color.pane)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
     }
 }
 
-/// An AppKit alert, like NamePrompt, so it appears reliably over the split view.
+/// An AppKit alert, so it appears reliably over the split view.
 @MainActor
 enum SaveFailureAlert {
     static func show(reason: String) {
@@ -352,28 +428,27 @@ struct EmptyStateView: View {
     let onNewDocument: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Nothing open")
-                .font(.prose(28))
-                .foregroundColor(.ink)
+                .font(.prose(Theme.TextSize.display.rawValue))
+                .foregroundColor(.primary)
             Text("Start a document, or choose one from the library. Thesis keeps a snapshot of the text as you write, so you can always see how it got here.")
-                .font(.prose(16))
-                .foregroundColor(.graphite)
+                .font(.prose(Theme.TextSize.subheading.rawValue))
+                .foregroundColor(.secondary)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button("New Document", action: onNewDocument)
                     .buttonStyle(.borderedProminent)
-                    .tint(.bluePencil)
                     .keyboardShortcut(.defaultAction)
                 Button("Open or Import…") { Exporter.showOpenPanel(into: DocumentManager.shared) }
             }
             .controlSize(.large)
-            .padding(.top, 6)
+            .padding(.top, 8)
         }
         .frame(maxWidth: 440, alignment: .leading)
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.paper)
+        .background(Color.page)
     }
 }
