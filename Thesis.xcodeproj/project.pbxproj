@@ -21,39 +21,6 @@
 		FEA9F527309888840020CF18 /* ThesisTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ThesisTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		FEA9F534309888BC0020CF18 /* Exceptions for "ThesisTest" folder in "Thesis" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				DocumentExportTests.swift,
-				DocumentTests.swift,
-				EditorEngineTests.swift,
-				ImportAndLogTests.swift,
-				LibraryAndDarlingsTests.swift,
-				MarkdownTests.swift,
-				ProseDiffTests.swift,
-				ProseStatisticsTests.swift,
-				StatisticsTableTests.swift,
-			);
-			target = FE5783792F3311B8008D37D4 /* Thesis */;
-		};
-		FEA9F535309888BC0020CF18 /* Exceptions for "ThesisTest" folder in "ThesisTests" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				DocumentExportTests.swift,
-				DocumentTests.swift,
-				EditorEngineTests.swift,
-				ImportAndLogTests.swift,
-				LibraryAndDarlingsTests.swift,
-				MarkdownTests.swift,
-				ProseDiffTests.swift,
-				ProseStatisticsTests.swift,
-				StatisticsTableTests.swift,
-			);
-			target = FEA9F526309888840020CF18 /* ThesisTests */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		FE57837C2F3311B8008D37D4 /* Thesis */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -62,10 +29,6 @@
 		};
 		FEA9F4FE309884BF0020CF18 /* ThesisTest */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				FEA9F534309888BC0020CF18 /* Exceptions for "ThesisTest" folder in "Thesis" target */,
-				FEA9F535309888BC0020CF18 /* Exceptions for "ThesisTest" folder in "ThesisTests" target */,
-			);
 			path = ThesisTest;
 			sourceTree = "<group>";
 		};
@@ -124,7 +87,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				FE57837C2F3311B8008D37D4 /* Thesis */,
-				FEA9F4FE309884BF0020CF18 /* ThesisTest */,
 			);
 			name = Thesis;
 			packageProductDependencies = (
@@ -145,6 +107,9 @@
 			);
 			dependencies = (
 				FEA9F52C309888840020CF18 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FEA9F4FE309884BF0020CF18 /* ThesisTest */,
 			);
 			name = ThesisTests;
 			packageProductDependencies = (

@@ -33,13 +33,24 @@ final class DocumentManager: ObservableObject {
 
     /// One library per app. Shared so the app delegate can hand it files opened from Finder,
     /// which can arrive before any window exists.
-    static let shared = DocumentManager()
+    static let shared = DocumentManager(directory: defaultDirectory)
 
-    init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let thesisDir = appSupport.appendingPathComponent("Thesis", isDirectory: true)
-        try? FileManager.default.createDirectory(at: thesisDir, withIntermediateDirectories: true)
-        saveURL = thesisDir.appendingPathComponent("documents.json")
+    /// Where the library lives: Application Support/Thesis. When the app is only hosting
+    /// unit tests, a throwaway folder instead, so a test run never reads or rewrites the
+    /// writer's real documents.
+    static var defaultDirectory: URL {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("ThesisTestHost-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return appSupport.appendingPathComponent("Thesis", isDirectory: true)
+    }
+
+    /// - Parameter directory: the folder holding `documents.json` (created if missing).
+    init(directory: URL) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        saveURL = directory.appendingPathComponent("documents.json")
         loadDocuments()
 
         // Any change to any document (content, title, drafts, notes…) schedules a save.
