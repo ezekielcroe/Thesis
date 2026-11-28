@@ -91,6 +91,39 @@ enum EditorSheet: Identifiable {
     }
 }
 
+/// What the page shows: the editable text, the formatted preview, or the trace of changes
+/// since the last named snapshot.
+enum PageView: String, CaseIterable, Identifiable {
+    case text, preview, trace
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .text: return "Text"
+        case .preview: return "Preview"
+        case .trace: return "Trace"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .text: return "text.cursor"
+        case .preview: return "eye"
+        case .trace: return "square.on.square.dashed"
+        }
+    }
+
+    /// ⇧⌘P steps through them in this order.
+    var next: PageView {
+        switch self {
+        case .text: return .preview
+        case .preview: return .trace
+        case .trace: return .text
+        }
+    }
+}
+
 enum PanelTab: String, CaseIterable, Identifiable {
     case history = "History", darlings = "Darlings", notes = "Notes"
     var id: String { rawValue }
@@ -112,8 +145,8 @@ final class EditorEngine: ObservableObject {
     @Published var renameRequested = false
     /// Set by `:export <format>` or `:export log [format]`; the view shows the save panel.
     @Published var exportRequest: ExportRequest?
-    /// Set by `:preview`; the view toggles the formatted preview.
-    @Published var previewRequested = false
+    /// Set by `:preview`, `:trace` and `:text`; the view switches to that page view.
+    @Published var pageViewRequest: PageView?
     /// Set by `:progress`; the view opens the Progress window.
     @Published var progressRequested = false
 
@@ -137,6 +170,9 @@ final class EditorEngine: ObservableObject {
     private var lastSearchWholeWord = false
     private var cachedUnits: TextUnits?
     private var statsTimer: Timer?
+    /// Changes since the last named snapshot, as margin marks (and for `<` / `>`).
+    private(set) var changeMarks: [ChangeMark] = []
+    private var changesTask: Task<Void, Never>?
 
     init(document: Document) {
         self.document = document
@@ -155,13 +191,40 @@ final class EditorEngine: ObservableObject {
     /// may change synchronously here, so the first stats count waits for the next turn.
     func attach(_ buffer: TextBuffer) {
         self.buffer = buffer
-        DispatchQueue.main.async { [weak self] in self?.refreshStats() }
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshStats()
+            self?.refreshChanges()
+        }
     }
 
     func textDidChange() {
         cachedUnits = nil
         snapshots.textDidChange()
         scheduleStats()
+        // Marks aren't shown while writing; they are worked out again on leaving Insert.
+        if mode != .insert { refreshChanges(after: .milliseconds(150)) }
+    }
+
+    /// Works out the change marks against the last named snapshot, off the main thread
+    /// (a long document takes a noticeable fraction of a second). No named snapshot: no marks.
+    func refreshChanges(after delay: Duration = .zero) {
+        changesTask?.cancel()
+        guard let baseline = document.latestNamedSnapshot?.content else {
+            changeMarks = []
+            buffer?.showChanges([])
+            return
+        }
+        let current = text
+        changesTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            let marks = await Task.detached(priority: .userInitiated) {
+                ChangeMarks.marks(for: ProseDiff.changes(from: baseline, to: current))
+            }.value
+            guard !Task.isCancelled, let self, self.text == current else { return }
+            self.changeMarks = marks
+            self.buffer?.showChanges(marks)
+        }
     }
 
     func selectionDidChange() {
@@ -210,13 +273,29 @@ final class EditorEngine: ObservableObject {
         replace(NSRange(location: 0, length: text.utf16Length), with: snapshot.content, cursorAfter: 0)
         // Mark the restored text as a baseline, so Progress doesn't count it as writing.
         document.takeSnapshot(baseline: true)
+        refreshChanges()
         message = "Restored “\(snapshot.displayName)” — press u to undo"
     }
 
     func saveSnapshot(name: String, note: String) {
         if document.takeSnapshot(name: name, note: note) != nil {
             message = "Saved snapshot “\(name)”"
+            refreshChanges()
         }
+    }
+
+    /// Opens the note sheet for the paragraph at the cursor (from the empty Notes tab).
+    func noteCurrentParagraph() {
+        leaveTransientModes()
+        guard let paragraph = units.unit(.paragraph, at: cursor) else {
+            message = "Write something first, then add a note to it."
+            return
+        }
+        activeSheet = .note(range: paragraph.range, anchor: paragraph.text)
+    }
+
+    func showHelp() {
+        activeSheet = .help
     }
 
     func putInRegister(_ text: String) {
@@ -330,6 +409,8 @@ final class EditorEngine: ObservableObject {
         case "[": target = noteStart(forward: false)
         case "n": target = searchMatch(forward: true)
         case "N": target = searchMatch(forward: false)
+        case ">": target = changeStart(forward: true)
+        case "<": target = changeStart(forward: false)
         default: return false
         }
         if let target = target { cursor = target }
@@ -350,6 +431,20 @@ final class EditorEngine: ObservableObject {
         let position = cursor
         let target = forward ? starts.first(where: { $0 > position }) : starts.last(where: { $0 < position })
         if target == nil { message = forward ? "No more notes below" : "No more notes above" }
+        return target
+    }
+
+    private func changeStart(forward: Bool) -> Int? {
+        guard let named = document.latestNamedSnapshot else {
+            message = "No named snapshot to compare with yet. Save one with ⌘S."
+            return nil
+        }
+        guard !changeMarks.isEmpty else {
+            message = "No changes since “\(named.name ?? "")”"
+            return nil
+        }
+        let target = ChangeMarks.jump(from: cursor, forward: forward, in: changeMarks)
+        if target == nil { message = forward ? "No more changes below" : "No more changes above" }
         return target
     }
 
@@ -501,6 +596,7 @@ final class EditorEngine: ObservableObject {
         changeStart = nil
         helperInsertion = nil
         mode = .normal
+        refreshChanges()
     }
 
     /// `a`: start a new sentence after the current one.
@@ -591,7 +687,7 @@ final class EditorEngine: ObservableObject {
         return (kind, aligned)
     }
 
-    private static let motionKeys: Set<Character> = ["h", "l", "H", "L", "j", "k", "w", "b", "J", "K", "G", "g", "[", "]", "n", "N"]
+    private static let motionKeys: Set<Character> = ["h", "l", "H", "L", "j", "k", "w", "b", "J", "K", "G", "g", "[", "]", "n", "N", "<", ">"]
 
     /// The mouse selection if there is one; otherwise whole units of the most recent
     /// motion's kind, from the anchor to the cursor.
@@ -684,7 +780,9 @@ final class EditorEngine: ObservableObject {
             } else {
                 renameRequested = true
             }
-        case "preview", "p": previewRequested = true
+        case "preview", "p": pageViewRequest = .preview
+        case "trace", "t": pageViewRequest = .trace
+        case "text", "edit": pageViewRequest = .text
         case "stats", "statistics": openStatistics()
         case "progress", "pace", "velocity": progressRequested = true
         case "export":
@@ -771,7 +869,7 @@ final class EditorEngine: ObservableObject {
         let matches = searchMatches(query)
         searchMatchCount = matches.count
         let position = cursor
-        buffer?.setHighlight(matches.first(where: { $0.location >= position }) ?? matches.first)
+        buffer?.setSearchHighlight(matches.first(where: { $0.location >= position }) ?? matches.first)
     }
 
     private func searchMatches(_ query: String, wholeWord: Bool = false) -> [NSRange] {

@@ -22,6 +22,10 @@ protocol TextBuffer: AnyObject {
     func focus()
     /// Briefly flashes a range (yank, put, jump).
     func flash(_ range: NSRange)
-    /// A persistent background highlight (visual selection, search preview). nil clears it.
+    /// A persistent background highlight for the Visual selection. nil clears any highlight.
     func setHighlight(_ range: NSRange?)
+    /// The match a search would jump to, highlighted as a find result. nil clears it.
+    func setSearchHighlight(_ range: NSRange?)
+    /// Marks beside text that differs from the last named snapshot (shown outside Insert mode).
+    func showChanges(_ marks: [ChangeMark])
 }

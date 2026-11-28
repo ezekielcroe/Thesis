@@ -45,9 +45,8 @@ struct EditorTextView: NSViewRepresentable {
         textView.isRichText = false
         textView.font = font
         textView.defaultParagraphStyle = paragraph
-        textView.typingAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: Theme.ink]
-        textView.textColor = Theme.ink
-        textView.selectedTextAttributes = [.backgroundColor: Theme.highlighter, .foregroundColor: Theme.ink]
+        textView.typingAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.labelColor]
+        textView.textColor = NSColor.labelColor
         textView.isAutomaticQuoteSubstitutionEnabled = true
         textView.isAutomaticDashSubstitutionEnabled = true
         textView.isAutomaticSpellingCorrectionEnabled = false
@@ -56,9 +55,9 @@ struct EditorTextView: NSViewRepresentable {
         textView.isEditable = true    // always: normal mode blocks typing in keyDown instead,
                                       // so engine edits still go through the undo system
         textView.drawsBackground = true
-        textView.backgroundColor = Theme.paper
+        textView.backgroundColor = Theme.page
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = Theme.paper
+        scrollView.backgroundColor = Theme.page
 
         textView.string = document.content
         if let storage = textView.textStorage, storage.length > 0 {
@@ -177,70 +176,141 @@ struct EditorTextView: NSViewRepresentable {
 final class ModalTextView: NSTextView, TextBuffer {
     weak var engine: EditorEngine?
 
-    /// The editing mode, shown by the margin rule's colour and the caret.
+    /// The editing mode, shown by the caret's shape: Vim's block in Normal and Visual
+    /// mode, the usual bar while writing in Insert mode.
     var mode: EditorMode = .insert {
         didSet {
             guard mode != oldValue else { return }
-            insertionPointColor = mode.caretColor
+            // The bar is the system caret; in other modes it is hidden and the block drawn.
+            insertionPointColor = mode == .insert ? Theme.accent : .clear
             setNeedsDisplay(visibleRect)
         }
     }
-    /// The Visual selection or search preview currently highlighted.
-    private var highlightedRange: NSRange?
+
+    /// Changes since the last named snapshot, drawn in the margin outside Insert mode.
+    var changeMarks: [ChangeMark] = [] {
+        didSet { if changeMarks != oldValue { setNeedsDisplay(visibleRect) } }
+    }
 
     // MARK: Page layout
 
-    /// Keeps the text in a centred column no wider than `Theme.measure`, with room on the
-    /// left for the margin rule.
+    /// Keeps the text in a centred column no wider than `Theme.measure`, with a gutter on
+    /// the left for change marks.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let side = max(64, (newSize.width - Theme.measure) / 2)
+        let side = max(Theme.gutter, (newSize.width - Theme.measure) / 2)
         if textContainerInset.width != side {
-            textContainerInset = NSSize(width: side, height: 28)
+            textContainerInset = NSSize(width: side, height: 32)
         }
     }
 
-    // MARK: The margin rule
-
-    /// A short rule in the left margin beside what the cursor is working on: the current
-    /// paragraph, or the Visual selection. Its colour is the mode's.
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        guard let layoutManager = layoutManager, let container = textContainer else { return }
+        guard mode != .insert else { return }
+        drawChangeMarks(in: rect)
+        drawBlockCaret()
+    }
+
+    // MARK: The block caret
+
+    /// Vim's block caret over the character at the cursor (or one character wide after
+    /// the end of a line). Drawn behind the text, so the character stays readable.
+    private func drawBlockCaret() {
+        guard selectedRange().length == 0, let layoutManager = layoutManager,
+              let container = textContainer, let font = font else { return }
         let ns = string as NSString
-        let target: NSRange
-        if mode == .visual, let highlighted = highlightedRange {
-            target = highlighted
-        } else {
-            let cursor = min(selectedRange().location, ns.length)
-            var paragraph = ns.paragraphRange(for: NSRange(location: cursor, length: 0))
-            while paragraph.length > 0,
-                  let scalar = Unicode.Scalar(ns.character(at: NSMaxRange(paragraph) - 1)),
-                  CharacterSet.newlines.contains(scalar) { paragraph.length -= 1 }
-            target = paragraph
+        let location = min(selectedRange().location, ns.length)
+        let lineHeight = layoutManager.defaultLineHeight(for: font)
+        let blankWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+        func isNewline(_ index: Int) -> Bool {
+            guard let scalar = Unicode.Scalar(ns.character(at: index)) else { return false }
+            return CharacterSet.newlines.contains(scalar)
         }
-        var box: NSRect
-        if target.length > 0 {
-            let glyphs = layoutManager.glyphRange(forCharacterRange: target, actualCharacterRange: nil)
-            box = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
-        } else if ns.length == 0 || target.location >= ns.length {
-            box = layoutManager.extraLineFragmentRect
-            if box.isEmpty, ns.length > 0 {
-                let last = layoutManager.glyphRange(forCharacterRange: NSRange(location: ns.length - 1, length: 1),
-                                                    actualCharacterRange: nil)
-                box = layoutManager.lineFragmentUsedRect(forGlyphAt: last.location, effectiveRange: nil)
-            }
+
+        var block: NSRect
+        if location < ns.length, !isNewline(location) {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: ns.rangeOfComposedCharacterSequence(at: location),
+                                                  actualCharacterRange: nil)
+            let box = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            block = NSRect(x: box.minX, y: box.minY, width: max(box.width, 2), height: lineHeight)
+        } else if location > 0, !isNewline(location - 1) {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: location - 1, length: 1),
+                                                  actualCharacterRange: nil)
+            let box = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            block = NSRect(x: box.maxX, y: box.minY, width: blankWidth, height: lineHeight)
         } else {
-            let glyph = layoutManager.glyphIndexForCharacter(at: target.location)
-            box = layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+            // An empty line, or an empty document.
+            let fragment = location < ns.length
+                ? layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: location),
+                                                 effectiveRange: nil)
+                : layoutManager.extraLineFragmentRect
+            block = NSRect(x: fragment.minX + container.lineFragmentPadding, y: fragment.minY,
+                           width: blankWidth, height: lineHeight)
         }
-        if box.isEmpty { box.size.height = font?.boundingRectForFont.height ?? 20 }
+        block = block.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        let colour: NSColor
+        switch mode {
+        case .normal, .visual: colour = Theme.accent.withAlphaComponent(0.35)
+        default: colour = NSColor.secondaryLabelColor.withAlphaComponent(0.3)
+        }
+        colour.setFill()
+        NSBezierPath(roundedRect: block, xRadius: 2, yRadius: 2).fill()
+    }
+
+    // MARK: Change marks
+
+    /// In the gutter: a solid green bar beside added text, a solid neutral bar beside
+    /// reworded or rewritten text, an outlined bar beside moved text, and a red wedge where
+    /// something was cut. Shapes differ, so colour is never the only signal.
+    private func drawChangeMarks(in rect: NSRect) {
+        guard !changeMarks.isEmpty, let layoutManager = layoutManager, let container = textContainer else { return }
+        let ns = string as NSString
         let origin = textContainerOrigin
-        let bar = NSRect(x: origin.x - 26, y: origin.y + box.minY + 4,
-                         width: 3, height: max(14, box.height - Theme.proseParagraphSpacing - 6))
-        guard bar.intersects(rect) else { return }
-        mode.ruleColor.setFill()
-        NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
+        let x = origin.x - 24
+        for mark in changeMarks {
+            let location = min(mark.range.location, ns.length)
+            if mark.kind == .cut {
+                let line: NSRect
+                if ns.length == 0 {
+                    line = layoutManager.extraLineFragmentRect
+                } else {
+                    let glyph = layoutManager.glyphIndexForCharacter(at: min(location, ns.length - 1))
+                    line = layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+                }
+                let top = origin.y + line.minY + (location >= ns.length ? line.height : 0)
+                let wedge = NSBezierPath()
+                wedge.move(to: NSPoint(x: x - 1, y: top - 4))
+                wedge.line(to: NSPoint(x: x + 6, y: top))
+                wedge.line(to: NSPoint(x: x - 1, y: top + 4))
+                wedge.close()
+                guard wedge.bounds.intersects(rect) else { continue }
+                Theme.cut.setFill()
+                wedge.fill()
+                continue
+            }
+            let range = NSRange(location: location, length: min(mark.range.length, ns.length - location))
+            guard range.length > 0 else { continue }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let box = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            let bar = NSRect(x: x, y: origin.y + box.minY + 2, width: 3,
+                             height: max(8, box.height - Theme.proseParagraphSpacing - 4))
+            guard bar.intersects(rect) else { continue }
+            let path = NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5)
+            switch mark.kind {
+            case .added:
+                Theme.added.setFill()
+                path.fill()
+            case .changed:
+                NSColor.secondaryLabelColor.setFill()
+                path.fill()
+            case .moved:
+                NSColor.secondaryLabelColor.setStroke()
+                path.lineWidth = 1
+                path.stroke()
+            case .cut:
+                break
+            }
+        }
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -353,19 +423,30 @@ final class ModalTextView: NSTextView, TextBuffer {
         showFindIndicator(for: target)
     }
 
+    /// The Visual selection, in the system's selection colour. nil clears any highlight.
     func setHighlight(_ range: NSRange?) {
-        defer { setNeedsDisplay(visibleRect) }
-        highlightedRange = nil
+        highlight(range, colour: NSColor.selectedTextBackgroundColor)
+    }
+
+    /// The match a search would go to, in the system's find highlight.
+    func setSearchHighlight(_ range: NSRange?) {
+        highlight(range, colour: NSColor.findHighlightColor)
+    }
+
+    private func highlight(_ range: NSRange?, colour: NSColor) {
         guard let layoutManager = layoutManager else { return }
         layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: fullRange)
         guard let range = range else { return }
         let target = clamp(range)
         guard target.length > 0 else { return }
-        highlightedRange = target
-        layoutManager.addTemporaryAttribute(.backgroundColor, value: Theme.highlighter, forCharacterRange: target)
+        layoutManager.addTemporaryAttribute(.backgroundColor, value: colour, forCharacterRange: target)
     }
 
-    /// A dotted blue-pencil underline under text that has an open note.
+    func showChanges(_ marks: [ChangeMark]) {
+        changeMarks = marks
+    }
+
+    /// A dotted underline under text that has an open note (the dots, not a colour, mark it).
     func showNotes(_ notes: [Note]) {
         guard let layoutManager = layoutManager else { return }
         layoutManager.removeTemporaryAttribute(.underlineStyle, forCharacterRange: fullRange)
@@ -375,7 +456,7 @@ final class ModalTextView: NSTextView, TextBuffer {
             let target = clamp(note.range)
             guard target.length > 0 else { continue }
             layoutManager.addTemporaryAttributes(
-                [.underlineStyle: style, .underlineColor: Theme.bluePencil],
+                [.underlineStyle: style, .underlineColor: NSColor.secondaryLabelColor],
                 forCharacterRange: target
             )
         }

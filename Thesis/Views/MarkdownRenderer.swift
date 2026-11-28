@@ -17,10 +17,10 @@ enum MarkdownRenderer {
         var baseSize: CGFloat
 
         /// Follows light/dark mode.
-        static let screen = Style(textColor: Theme.ink,
-                                  secondaryColor: Theme.graphite,
-                                  accentColor: Theme.bluePencil,
-                                  codeBackground: Theme.margin,
+        static let screen = Style(textColor: NSColor.labelColor,
+                                  secondaryColor: NSColor.secondaryLabelColor,
+                                  accentColor: NSColor.linkColor,
+                                  codeBackground: Theme.pane,
                                   baseSize: Theme.proseSize)
 
         /// Black on white whatever the app's appearance, sized for paper.

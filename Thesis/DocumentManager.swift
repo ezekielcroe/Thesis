@@ -122,37 +122,21 @@ final class DocumentManager: ObservableObject {
         }
         selectedDocument = doc
         saveDocuments()
-        requestName(for: doc, isNew: true)
+        renaming = .title(doc.id)     // name it straight away, on the page
     }
 
     // MARK: - Shelves and projects
 
+    /// A new shelf or project, named in place in the sidebar.
     func createGroup(_ kind: LibraryGroup.Kind, onShelf shelfID: UUID? = nil) {
-        Task { @MainActor in
-            guard let name = NamePrompt.ask(
-                title: "New \(kind.displayName.lowercased())",
-                message: kind == .shelf
-                    ? "A shelf holds projects and documents."
-                    : "A project holds the documents of one piece of work: a thesis, a book, a screenplay.",
-                initialValue: "",
-                confirmTitle: "Create"
-            ) else { return }
-            self.groups.append(LibraryGroup(name: name, kind: kind, parentID: shelfID))
-            if let shelfID = shelfID { self.setCollapsed(false, revealing: shelfID) }
-        }
+        let group = LibraryGroup(name: "New \(kind.displayName)", kind: kind, parentID: shelfID)
+        groups.append(group)
+        if let shelfID = shelfID { setCollapsed(false, revealing: shelfID) }
+        renaming = .group(group.id)
     }
 
     func renameGroup(_ id: UUID) {
-        guard let group = groups.first(where: { $0.id == id }) else { return }
-        Task { @MainActor in
-            guard let name = NamePrompt.ask(
-                title: "Rename \(group.kind.displayName.lowercased())",
-                message: "Enter a new name.",
-                initialValue: group.name,
-                confirmTitle: "Rename"
-            ), let index = self.groups.firstIndex(where: { $0.id == id }) else { return }
-            self.groups[index].name = name
-        }
+        renaming = .group(id)
     }
 
     /// Removes the shelf or project but keeps what was in it, moved up one level.
@@ -281,19 +265,38 @@ final class DocumentManager: ObservableObject {
 
     // MARK: - Naming
 
-    /// Asks for a title in a standard dialog. Runs on the next turn of the main loop, so
-    /// it never interrupts a key event or a view update. Cancel, or an empty name,
-    /// keeps the current title.
-    func requestName(for doc: Document, isNew: Bool = false) {
-        Task { @MainActor in
-            guard let name = NamePrompt.ask(
-                title: isNew ? "Name your document" : "Rename document",
-                message: isNew ? "You can rename it later by clicking its title." : "Enter a new title.",
-                initialValue: isNew ? "" : doc.title,
-                confirmTitle: isNew ? "Create" : "Rename"
-            ) else { return }
-            doc.title = name
+    /// What is being renamed in place: a document's title on the page, a document in the
+    /// sidebar, or a shelf or project. The name is edited in the same spot it is shown.
+    enum RenameTarget: Equatable {
+        case title(UUID)
+        case sidebar(UUID)
+        case group(UUID)
+    }
+
+    @Published var renaming: RenameTarget?
+
+    /// Rename a document where its title is on the page (⇧⌘R, :rename, clicking the title).
+    func requestName(for doc: Document) {
+        renaming = .title(doc.id)
+    }
+
+    /// Return in the field: an empty name keeps the current one.
+    func commitRename(_ target: RenameTarget, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            switch target {
+            case .title(let id), .sidebar(let id):
+                documents.first(where: { $0.id == id })?.title = trimmed
+            case .group(let id):
+                if let index = groups.firstIndex(where: { $0.id == id }) { groups[index].name = trimmed }
+            }
         }
+        if renaming == target { renaming = nil }
+    }
+
+    /// Esc in the field.
+    func cancelRename() {
+        renaming = nil
     }
 
     // MARK: - Import

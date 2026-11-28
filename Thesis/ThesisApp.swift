@@ -45,7 +45,7 @@ struct ThesisApp: App {
                     .keyboardShortcut("n", modifiers: [.command])
                 Button("New Project") { documentManager.createGroup(.project) }
                 Button("New Shelf") { documentManager.createGroup(.shelf) }
-                Button("Rename Document…") {
+                Button("Rename Document") {
                     if let doc = documentManager.selectedDocument { documentManager.requestName(for: doc) }
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])

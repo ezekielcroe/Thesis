@@ -1,10 +1,11 @@
 // Theme.swift — Thesis
-// The look, in one place. The idea is an editor's blue pencil: the page is plain paper
-// and ink, and everything Thesis says *about* the text (the mode, notes, what was added
-// and what was cut) is drawn as an editor's mark in one of two pencils, blue for editing
-// and red for cuts, plus a highlighter for selections.
+// The look, in one place (see .ux-profile.md at the project root).
 //
-// Prose is set in Charter (shipped with macOS); the interface uses the system font.
+// Apple Native chrome with an editorial page: the interface uses the system font, colours
+// and controls; the page sets prose in Charter. One accent, the writer's own macOS accent
+// colour, means "you can act here" and nothing else. Green and red are data colours, used
+// only where changes are shown, and always paired with a shape (underline, strikethrough,
+// a mark's form) so colour is never the only signal.
 
 import AppKit
 import SwiftUI
@@ -43,28 +44,45 @@ enum Theme {
         }
     }
 
-    // MARK: - Colour (each adapts to light and dark appearance)
+    // MARK: - Colour (system semantic colours: they follow light, dark and the accent setting)
 
-    /// The page the text sits on.
-    static let paper = dynamic(light: 0xFCFCFA, dark: 0x1F2321)
-    /// A slightly deeper surface beside the page: the Evolution panel, the status line.
-    static let margin = dynamic(light: 0xF3F4F1, dark: 0x262B29)
-    /// Prose.
-    static let ink = dynamic(light: 0x1E2522, dark: 0xE4E8E4)
-    /// Secondary text and quiet marks (the margin rule while writing).
-    static let graphite = dynamic(light: 0x69716C, dark: 0x9AA29D)
-    /// Hairlines between areas.
-    static let rule = dynamic(light: 0xE2E5E1, dark: 0x343A37)
-    /// Editing marks: Normal mode, notes, words added, links.
-    static let bluePencil = dynamic(light: 0x2B59C3, dark: 0x8DADF2)
-    /// Cuts: words cut, darlings, deleting.
-    static let redPencil = dynamic(light: 0xBF2E45, dark: 0xF08497)
-    /// The Visual-mode selection, and searches.
-    static let highlighter = dynamic(light: 0xF7E38A, dark: 0x6E5F1C)
-    /// The margin rule in Visual mode (the highlighter's edge, dark enough to see).
-    static let highlighterEdge = dynamic(light: 0xC9A619, dark: 0xD8BE52)
+    /// The page the text sits on (L0).
+    static let page = NSColor.textBackgroundColor
+    /// Side panes: the Evolution panel and the like (L1). One neutral step from the page,
+    /// derived from the system's own text background and label colour, so it follows light
+    /// and dark. (The system window background is too close to white to read as a step.)
+    static let pane = NSColor(name: nil) { appearance in
+        var result = NSColor.textBackgroundColor
+        appearance.performAsCurrentDrawingAppearance {
+            let page = NSColor.textBackgroundColor.usingColorSpace(.sRGB) ?? .white
+            let ink = NSColor.labelColor.usingColorSpace(.sRGB) ?? .black
+            result = page.blended(withFraction: 0.05, of: ink) ?? page
+        }
+        return result
+    }
+    /// Hairlines between areas and rows.
+    static let hairline = NSColor.separatorColor
+    /// The only interactive colour: buttons, links, selection, focus, the caret.
+    static let accent = NSColor.controlAccentColor
+    /// Data colour: text added since the last named snapshot. Always with an underline or a
+    /// mark's shape.
+    static let added = NSColor.systemGreen
+    /// Data colour: text cut. Always with a strikethrough or a mark's shape.
+    static let cut = NSColor.systemRed
+    /// The Trace view's page: a slightly cooler, darker sheet, so a comparison never passes
+    /// for the editable text.
+    static let tracePage = dynamic(light: 0xF2F3F5, dark: 0x26292C)
+    /// Unchanged text in the Trace view: faded "under the paper" as far as legibility allows,
+    /// still above 4.5:1 against `tracePage` (about 4.6:1 light, 4.9:1 dark).
+    static let traceFaded = dynamic(light: 0x6A6E72, dark: 0x919599)
 
     // MARK: - Type
+
+    /// Interface sizes in points (the profile's translation of VectorLab's scale). Nothing
+    /// in the interface is smaller than `meta`.
+    enum TextSize: CGFloat {
+        case meta = 11, secondary = 12, body = 13, subheading = 15, title = 20, display = 26
+    }
 
     /// Charter for prose, falling back to the system serif.
     static func prose(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> NSFont {
@@ -79,9 +97,11 @@ enum Theme {
     /// Leading between lines of prose (≈1.55 line height at 17 pt Charter).
     static let proseLineSpacing: CGFloat = 6
     /// Space after a paragraph.
-    static let proseParagraphSpacing: CGFloat = 9
-    /// The widest the text column gets, so lines stay around 65–70 characters.
+    static let proseParagraphSpacing: CGFloat = 8
+    /// The widest the text column gets, so lines stay around 65–75 characters.
     static let measure: CGFloat = 600
+    /// Space left of the text column, where change marks sit.
+    static let gutter: CGFloat = 64
 
     // MARK: - Helpers
 
@@ -97,19 +117,21 @@ enum Theme {
 }
 
 extension Color {
-    static let paper = Color(nsColor: Theme.paper)
-    static let margin = Color(nsColor: Theme.margin)
-    static let ink = Color(nsColor: Theme.ink)
-    static let graphite = Color(nsColor: Theme.graphite)
-    static let rule = Color(nsColor: Theme.rule)
-    static let bluePencil = Color(nsColor: Theme.bluePencil)
-    static let redPencil = Color(nsColor: Theme.redPencil)
-    static let highlighter = Color(nsColor: Theme.highlighter)
-    static let highlighterEdge = Color(nsColor: Theme.highlighterEdge)
+    static let page = Color(nsColor: Theme.page)
+    static let pane = Color(nsColor: Theme.pane)
+    static let hairline = Color(nsColor: Theme.hairline)
+    static let added = Color(nsColor: Theme.added)
+    static let cut = Color(nsColor: Theme.cut)
+    static let tracePage = Color(nsColor: Theme.tracePage)
 }
 
 extension Font {
-    /// Charter, for titles and figures that belong to the writing rather than the interface.
+    /// Interface text on the profile's scale.
+    static func ui(_ size: Theme.TextSize, weight: Font.Weight = .regular) -> Font {
+        .system(size: size.rawValue, weight: weight)
+    }
+
+    /// Charter, for prose and for titles that belong to the writing rather than the interface.
     static func prose(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .custom("Charter", size: size).weight(weight)
     }

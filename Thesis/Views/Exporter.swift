@@ -318,28 +318,22 @@ enum Exporter {
     }
 }
 
-// MARK: - Name prompt
+// MARK: - Confirming destructive actions
 
-/// A standard AppKit dialog with a text field. Used instead of a SwiftUI `.alert`
-/// because alerts inside the split view didn't reliably appear on macOS.
+/// Asks before something that can't be undone, naming exactly what goes. Cancel is the
+/// default (Return) and Esc cancels; the destructive button is styled as such.
 @MainActor
-enum NamePrompt {
-    /// Returns the entered text, or nil if cancelled or left empty.
-    static func ask(title: String, message: String, initialValue: String, confirmTitle: String) -> String? {
+enum Confirmation {
+    static func destructive(_ title: String, message: String, confirm: String) -> Bool {
         let alert = NSAlert()
+        alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: confirmTitle)   // first button: Return
-        alert.addButton(withTitle: "Cancel")       // Escape
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        field.stringValue = initialValue
-        field.placeholderString = "Title"
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
+        let cancel = alert.addButton(withTitle: "Cancel")
+        let destroy = alert.addButton(withTitle: confirm)
+        destroy.hasDestructiveAction = true
+        cancel.keyEquivalent = "\r"
+        destroy.keyEquivalent = ""
+        return alert.runModal() == .alertSecondButtonReturn
     }
 }

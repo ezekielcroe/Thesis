@@ -3,16 +3,6 @@
 
 import SwiftUI
 
-extension ChangeKind {
-    var color: Color {
-        switch self {
-        case .added, .reworded: return .bluePencil
-        case .cut, .rewritten: return .redPencil
-        case .moved: return .graphite
-        }
-    }
-}
-
 struct ChangeRow: View {
     let change: ProseChange
     var reason: String?
@@ -20,36 +10,37 @@ struct ChangeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(change.kind.displayName, systemImage: change.kind.icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(change.kind.color)
+                .font(.ui(.meta, weight: .semibold))
+                .foregroundColor(.secondary)
             content(for: change)
-                .font(.prose(14))
-                .foregroundColor(.ink)
+                .font(.prose(Theme.TextSize.subheading.rawValue))
                 .lineSpacing(2)
                 .lineLimit(8)
                 .textSelection(.enabled)
             if let reason = reason, !reason.isEmpty {
                 Text("Why: \(reason)")
-                    .font(.system(size: 12).italic())
-                    .foregroundColor(.graphite)
+                    .font(.ui(.secondary).italic())
+                    .foregroundColor(.secondary)
             }
         }
     }
 
     private func content(for change: ProseChange) -> Text {
         switch change.kind {
+        // The same marks as the Trace view: new text underlined, cut text struck through,
+        // moved text with a dashed underline.
         case .added:
-            return Text(change.after ?? "")
+            return Text(change.after ?? "").underline(color: .added)
         case .cut:
-            return Text(change.before ?? "").strikethrough(color: .redPencil).foregroundColor(.graphite)
+            return Text(change.before ?? "").strikethrough(color: .cut).foregroundColor(.secondary)
         case .moved:
-            return Text(change.after ?? "")
+            return Text(change.after ?? "").underline(true, pattern: .dash, color: .secondary)
         case .reworded:
             return inlineDiff(change.wordDiff)
         case .rewritten:
-            return Text(change.before ?? "").strikethrough(color: .redPencil).foregroundColor(.graphite)
+            return Text(change.before ?? "").strikethrough(color: .cut).foregroundColor(.secondary)
                 + Text("\n")
-                + Text(change.after ?? "")
+                + Text(change.after ?? "").underline(color: .added)
         }
     }
 
@@ -57,8 +48,8 @@ struct ChangeRow: View {
         parts.reduce(Text("")) { result, part in
             switch part.kind {
             case .same: return result + Text(part.text)
-            case .removed: return result + Text(part.text).strikethrough(color: .redPencil).foregroundColor(.redPencil)
-            case .added: return result + Text(part.text).foregroundColor(.bluePencil)
+            case .removed: return result + Text(part.text).strikethrough(color: .cut).foregroundColor(.secondary)
+            case .added: return result + Text(part.text).underline(color: .added)
             }
         }
     }

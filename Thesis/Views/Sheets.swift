@@ -12,40 +12,81 @@ struct NoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var category: NoteCategory = .note
+    @State private var error: String?
+    @State private var saved = false
+    @FocusState private var noteFocused: Bool
+
+    /// A note closed without saving is kept, and comes back when the same text is noted again.
+    private static let draftKey = "noteDraft"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add note").font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Add Note").font(.ui(.body, weight: .semibold))
             Text("“\(String(anchorText.prefix(160)))\(anchorText.count > 160 ? "…" : "")”")
-                .font(.prose(14).italic())
-                .foregroundColor(.ink)
+                .font(.prose(Theme.TextSize.subheading.rawValue).italic())
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color.bluePencil).frame(width: 3)
+                    RoundedRectangle(cornerRadius: 1).fill(Color.secondary).frame(width: 2)
                 }
-            Picker("", selection: $category) {
-                ForEach(NoteCategory.allCases) { Label($0.displayName, systemImage: $0.icon).tag($0) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Kind").font(.ui(.secondary)).foregroundColor(.secondary)
+                Picker("Kind", selection: $category) {
+                    ForEach(NoteCategory.allCases) { Label($0.displayName, systemImage: $0.icon).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            TextField("Your note…", text: $text, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(3...8)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Note").font(.ui(.secondary)).foregroundColor(.secondary)
+                TextField("", text: $text, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(3...8)
+                    .focused($noteFocused)
+                    .accessibilityLabel("Note")
+                    .onChange(of: text) { _, new in
+                        if error != nil, !new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { error = nil }
+                    }
+                if let error {
+                    Text(error).font(.ui(.secondary)).foregroundColor(Color(nsColor: .systemRed))
+                }
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save Note") {
-                    onSave(text, category)
-                    dismiss()
-                }
-                .keyboardShortcut(.return, modifiers: [.command])
-                .buttonStyle(.borderedProminent)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Save Note", action: save)
+                    .keyboardShortcut(.return, modifiers: [.command])
+                    .buttonStyle(.borderedProminent)
             }
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 460)
+        .onAppear {
+            if let draft = UserDefaults.standard.dictionary(forKey: Self.draftKey) as? [String: String],
+               draft["anchor"] == anchorText {
+                text = draft["text"] ?? ""
+            }
+            noteFocused = true
+        }
+        .onDisappear {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if saved || trimmed.isEmpty {
+                UserDefaults.standard.removeObject(forKey: Self.draftKey)
+            } else {
+                UserDefaults.standard.set(["anchor": anchorText, "text": text], forKey: Self.draftKey)
+            }
+        }
+    }
+
+    private func save() {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error = "Write the note before saving it."
+            noteFocused = true
+            return
+        }
+        onSave(text, category)
+        saved = true
+        dismiss()
     }
 }
 
@@ -74,6 +115,7 @@ struct HelpSheet: View {
             ("gg / G", "Top / bottom"),
             ("[ / ]", "Previous / next note"),
             ("n / N", "Next / previous search match"),
+            ("> / <", "Next / previous change since the last named snapshot"),
         ]),
         ("Act on a unit: verb + w c s p (word, clause, sentence, paragraph)", [
             ("d", "Delete (kept in the register)"),
@@ -97,14 +139,15 @@ struct HelpSheet: View {
             ("> quote", "Block quote"),
             ("```", "A line of three backticks opens and closes a code block"),
             ("[text](https://…)", "Link"),
-            ("⇧⌘P  or  :preview", "Formatted preview; ESC to go back"),
+            (":preview  :trace  :text", "Formatted preview; Trace of changes; back to the text"),
+            ("⇧⌘P", "Step through Text, Preview and Trace; ESC goes back to the text"),
         ]),
         ("Commands", [
             ("⌘S  or  :w", "Review changes, give reasons, save a named snapshot"),
             (":w name", "Save a named snapshot straight away"),
             (":review", "Review changes since the last named snapshot"),
             (":history  :darlings  :notes", "Open the Evolution panel"),
-            (":rename  or  ⇧⌘R", "Rename the document (:rename New title does it directly)"),
+            (":rename  or  ⇧⌘R", "Rename the document in place (:rename New title does it directly)"),
             (":stats  or  ⇧⌘I", "Statistics: lengths, rhythm, repeated words and openers"),
             (":progress", "Progress: words added and cut, pace, milestone and finish date"),
             ("v … ⇧⌘I", "Statistics for just the selected passage"),
@@ -122,23 +165,22 @@ struct HelpSheet: View {
     ]
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Quick reference").font(.headline)
+        VStack(spacing: 16) {
+            Text("Quick reference").font(.ui(.body, weight: .semibold))
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(sections, id: \.title) { section in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(section.title)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.ui(.body, weight: .semibold))
                                 .foregroundColor(.primary)
                             Divider()
                             ForEach(section.items, id: \.0) { item in
                                 HStack(alignment: .top, spacing: 12) {
                                     Text(item.0)
                                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                        .foregroundColor(.bluePencil)
                                         .frame(width: 190, alignment: .trailing)
-                                    Text(item.1).font(.system(size: 12)).foregroundColor(.secondary)
+                                    Text(item.1).font(.ui(.secondary)).foregroundColor(.secondary)
                                 }
                             }
                         }
@@ -150,7 +192,7 @@ struct HelpSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.borderedProminent)
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 600)
     }
 }
@@ -186,7 +228,7 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
             .onChange(of: appearance) { _, new in new.apply() }
 
-            Divider().padding(.vertical, 6)
+            Divider().padding(.vertical, 8)
 
             Picker("Take snapshots:", selection: $trigger) {
                 ForEach(SnapshotTrigger.allCases) { Text($0.title).tag($0) }
@@ -205,23 +247,23 @@ struct SettingsView: View {
             }
 
             Text(trigger.detail)
-                .font(.callout)
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("Named snapshots (⌘S or :w) are always available, whichever you choose.")
-                .font(.callout)
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
 
-            Divider().padding(.vertical, 6)
+            Divider().padding(.vertical, 8)
 
             Toggle("Format Markdown while writing", isOn: $markdownStyling)
-            Text("Shows headings, **bold**, *italic*, `code`, quotes and lists formatted in the editor. The Markdown characters stay visible but faint. The preview (⇧⌘P) and PDF export always show the formatted result.")
-                .font(.callout)
+            Text("Shows headings, **bold**, *italic*, `code`, quotes and lists formatted in the editor. The Markdown characters stay visible but faint. Preview and PDF export always show the formatted result.")
+                .font(.ui(.secondary))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 460)
     }
 }
