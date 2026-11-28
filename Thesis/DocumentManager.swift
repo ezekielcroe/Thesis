@@ -233,6 +233,52 @@ final class DocumentManager: ObservableObject {
         groups.swapAt(a, b)
     }
 
+    // MARK: - Progress
+
+    /// The Progress window for a document: its project's, or its own if it isn't in one.
+    func progressScope(for doc: Document) -> ProgressScope {
+        if let id = Library.groupID(of: doc, in: groups),
+           groups.first(where: { $0.id == id })?.kind == .project {
+            return .project(id)
+        }
+        return .document(doc.id)
+    }
+
+    /// The documents a Progress window covers (none if the project or document is gone).
+    func documents(in scope: ProgressScope) -> [Document] {
+        switch scope {
+        case .project(let id):
+            return Library.documents(in: id, documents: documents, groups: groups)
+        case .document(let id):
+            return documents.filter { $0.id == id }
+        }
+    }
+
+    /// The project's or document's name, or nil if it no longer exists.
+    func title(of scope: ProgressScope) -> String? {
+        switch scope {
+        case .project(let id): return groups.first(where: { $0.id == id })?.name
+        case .document(let id): return documents.first(where: { $0.id == id }).map { $0.title.isEmpty ? "Untitled" : $0.title }
+        }
+    }
+
+    func milestone(for scope: ProgressScope) -> Milestone? {
+        switch scope {
+        case .project(let id): return groups.first(where: { $0.id == id })?.milestone
+        case .document(let id): return documents.first(where: { $0.id == id })?.milestone
+        }
+    }
+
+    func setMilestone(_ milestone: Milestone?, for scope: ProgressScope) {
+        switch scope {
+        case .project(let id):
+            guard let index = groups.firstIndex(where: { $0.id == id }) else { return }
+            groups[index].milestone = milestone
+        case .document(let id):
+            documents.first(where: { $0.id == id })?.milestone = milestone
+        }
+    }
+
     // MARK: - Naming
 
     /// Asks for a title in a standard dialog. Runs on the next turn of the main loop, so

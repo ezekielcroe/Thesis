@@ -14,6 +14,9 @@ struct Snapshot: Identifiable, Codable, Equatable {
 
     var isAutomatic: Bool { name == nil }
 
+    /// The name of the snapshot an import starts with.
+    nonisolated static let importedName = "Imported"
+
     var displayName: String {
         name ?? "Automatic snapshot, \(timestamp.formatted(date: .abbreviated, time: .shortened))"
     }

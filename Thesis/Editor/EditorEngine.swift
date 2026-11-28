@@ -114,6 +114,8 @@ final class EditorEngine: ObservableObject {
     @Published var exportRequest: ExportRequest?
     /// Set by `:preview`; the view toggles the formatted preview.
     @Published var previewRequested = false
+    /// Set by `:progress`; the view opens the Progress window.
+    @Published var progressRequested = false
 
     var register: Register?
 
@@ -206,6 +208,8 @@ final class EditorEngine: ObservableObject {
         leaveTransientModes()
         document.takeSnapshot()
         replace(NSRange(location: 0, length: text.utf16Length), with: snapshot.content, cursorAfter: 0)
+        // Mark the restored text as a baseline, so Progress doesn't count it as writing.
+        document.takeSnapshot(baseline: true)
         message = "Restored “\(snapshot.displayName)” — press u to undo"
     }
 
@@ -682,6 +686,7 @@ final class EditorEngine: ObservableObject {
             }
         case "preview", "p": previewRequested = true
         case "stats", "statistics": openStatistics()
+        case "progress", "pace", "velocity": progressRequested = true
         case "export":
             let words = (argument ?? "").split(separator: " ").map(String.init)
             if words.first?.lowercased() == "log" {

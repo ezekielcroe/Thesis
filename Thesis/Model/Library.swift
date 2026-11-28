@@ -38,6 +38,8 @@ struct LibraryGroup: Identifiable, Codable, Equatable {
     /// For a project: the shelf it is on, or nil at the top level. Always nil for a shelf.
     var parentID: UUID?
     var isCollapsed: Bool
+    /// The project's target, if the writer set one (Progress window).
+    var milestone: Milestone?
 
     init(name: String, kind: Kind, parentID: UUID? = nil) {
         self.id = UUID()

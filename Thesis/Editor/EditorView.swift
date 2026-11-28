@@ -7,6 +7,7 @@ import Combine
 struct EditorView: View {
     @ObservedObject var document: Document
     @EnvironmentObject private var documentManager: DocumentManager
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var engine: EditorEngine
     @AppStorage("showEvolutionPanel") private var showingPanel = false
     @AppStorage(MarkdownSettings.styleEditorKey) private var markdownStyling = true
@@ -102,6 +103,12 @@ struct EditorView: View {
                 documentManager.requestName(for: document)
             }
         }
+        .onReceive(engine.$progressRequested.filter { $0 }) { _ in
+            DispatchQueue.main.async {
+                engine.progressRequested = false
+                openProgress()
+            }
+        }
         .onReceive(engine.$previewRequested.filter { $0 }) { _ in
             DispatchQueue.main.async {
                 engine.previewRequested = false
@@ -150,6 +157,13 @@ struct EditorView: View {
             .keyboardShortcut("i", modifiers: [.command, .shift])
             .help("Counts and sentence/paragraph lengths (⇧⌘I or :stats)")
             Button {
+                openProgress()
+            } label: {
+                Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
+            }
+            .buttonStyle(.borderless)
+            .help("Writing pace and milestone for this project (:progress)")
+            Button {
                 togglePreview()
             } label: {
                 Label(showingPreview ? "Edit" : "Preview",
@@ -182,6 +196,10 @@ struct EditorView: View {
             .padding(.trailing)
         }
         .background(Color(NSColor.controlBackgroundColor))
+    }
+
+    private func openProgress() {
+        openWindow(id: ProgressWindow.windowID, value: documentManager.progressScope(for: document))
     }
 
     private func togglePreview() {

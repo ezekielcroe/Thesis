@@ -68,6 +68,15 @@ struct ThesisApp: App {
             CommandGroup(replacing: .saveItem) {}
         }
 
+        // One Progress window per project (or per document that isn't in a project).
+        WindowGroup("Progress", id: ProgressWindow.windowID, for: ProgressScope.self) { $scope in
+            if let scope {
+                ProgressWindow(scope: scope).environmentObject(documentManager)
+            }
+        }
+        .defaultSize(width: 820, height: 780)
+        .handlesExternalEvents(matching: [])     // files opened from Finder go to the main window
+
         Settings {
             SettingsView()
         }

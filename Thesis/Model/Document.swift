@@ -10,7 +10,9 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
     @Published var title: String
     /// The text right now. While editing, the text view is the source of truth and
     /// writes every change here.
-    @Published var content: String
+    @Published var content: String {
+        didSet { if firstEditSinceSnapshot == nil { firstEditSinceSnapshot = Date() } }
+    }
     /// Oldest first.
     @Published private(set) var snapshots: [Snapshot]
     /// Oldest first.
@@ -23,6 +25,14 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
     @Published var groupID: UUID?
     /// When it was moved to Recently Deleted; nil for a document in the library.
     @Published var deletedAt: Date?
+    /// Words added and cut at each snapshot (Activity.swift), oldest first. nil for a file
+    /// saved before this was recorded, until Progress rebuilds it from the snapshots.
+    @Published private(set) var activity: [ActivityEntry]?
+    /// The target for a document that isn't in a project (projects keep their own).
+    @Published var milestone: Milestone?
+    /// When the text first changed after the latest snapshot: the start of the stretch of
+    /// writing the next snapshot records. Not saved.
+    private var firstEditSinceSnapshot: Date?
 
     /// Snapshots never change, so diffs between two of them can be cached for good.
     private var diffCache: [String: [ProseChange]] = [:]
@@ -39,6 +49,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         notes = []
         reasons = [:]
         lastModified = Date()
+        activity = []
     }
 
     static func == (lhs: Document, rhs: Document) -> Bool { lhs.id == rhs.id }
@@ -56,8 +67,10 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
 
     /// Captures the current text. Automatic snapshots (no name) are skipped when nothing
     /// changed; naming an unchanged automatic snapshot promotes it instead of duplicating it.
+    /// - Parameter baseline: the change since the last snapshot isn't writing (the text of
+    ///   an import, or a restored version), so Progress counts its length but not its words.
     @discardableResult
-    func takeSnapshot(name: String? = nil, note: String = "") -> Snapshot? {
+    func takeSnapshot(name: String? = nil, note: String = "", baseline: Bool = false) -> Snapshot? {
         let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let snapshotName: String? = trimmedName.isEmpty ? nil : trimmedName
 
@@ -65,6 +78,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         let confirmed = reconcilePendingDarlings()
 
         if let latest = snapshots.last, latest.content == content {
+            firstEditSinceSnapshot = nil
             guard snapshotName != nil else { return nil }
             if latest.isAutomatic {
                 snapshots[snapshots.count - 1].name = snapshotName
@@ -75,12 +89,43 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         }
         if snapshots.isEmpty && content.isEmpty && snapshotName == nil { return nil }
 
-        collectDarlings(from: snapshots.last?.content ?? "", to: content, at: Date(), justConfirmed: confirmed)
+        let previous = snapshots.last?.content ?? ""
+        let changes = ProseDiff.changes(from: previous, to: content)
+        collectDarlings(from: previous, changes: changes, at: Date(), justConfirmed: confirmed)
         let snapshot = Snapshot(content: content, name: snapshotName, note: note)
+        if activity != nil {
+            activity?.append(ActivityLog.entry(changes: changes, date: snapshot.timestamp,
+                                               startedAt: firstEditSinceSnapshot,
+                                               totalWords: TextUnits(content).words.count,
+                                               isBaseline: baseline))
+            NotificationCenter.default.post(name: .documentActivityDidChange, object: self)
+        }
+        firstEditSinceSnapshot = nil
         snapshots.append(snapshot)
         pruneAutomaticSnapshots()
         lastModified = Date()
         return snapshot
+    }
+
+    /// The snapshots as plain values, for rebuilding activity off the main thread.
+    var snapshotTexts: [ActivityLog.SnapshotText] {
+        snapshots.map { ActivityLog.SnapshotText(date: $0.timestamp, content: $0.content, name: $0.name) }
+    }
+
+    /// Installs activity rebuilt (by `ActivityLog.rebuild`) from the snapshots up to and
+    /// including `lastSnapshotID`, adding entries for any snapshot taken since.
+    func setRebuiltActivity(_ entries: [ActivityEntry], through lastSnapshotID: UUID?) {
+        guard activity == nil else { return }
+        var all = entries
+        if let id = lastSnapshotID, let index = snapshots.firstIndex(where: { $0.id == id }) {
+            var previous = snapshotTexts[index]
+            for snapshot in snapshotTexts.dropFirst(index + 1) {
+                all.append(ActivityLog.entry(from: previous, to: snapshot))
+                previous = snapshot
+            }
+        }
+        activity = all
+        NotificationCenter.default.post(name: .documentActivityDidChange, object: self)
     }
 
     func namedSnapshot(before snapshot: Snapshot) -> Snapshot? {
@@ -161,12 +206,13 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
     ///   the comparison finds the same text, the existing entry is kept (no duplicate) and
     ///   gains what only the comparison knows: what replaced it, and the change's fingerprint,
     ///   which is what a reason given in the review sheet is filed under.
-    private func collectDarlings(from old: String, to new: String, at date: Date,
+    /// - Parameter changes: the comparison of `old` with the new text.
+    private func collectDarlings(from old: String, changes: [ProseChange], at date: Date,
                                  justConfirmed: Set<UUID> = []) {
         guard !old.isEmpty else { return }
         var known = darlings.map { ProseDiff.normalize($0.text) }
         let confirmedKeys = darlings.filter { justConfirmed.contains($0.id) }.map { ProseDiff.normalize($0.text) }
-        for change in ProseDiff.changes(from: old, to: new) {
+        for change in changes {
             guard let lost = change.lostText else { continue }
             let key = ProseDiff.normalize(lost)
             guard !key.isEmpty else { continue }
@@ -275,6 +321,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, content, snapshots, darlings, notes, reasons, lastModified, groupID, deletedAt
+        case activity, milestone
     }
 
     required init(from decoder: Decoder) throws {
@@ -290,6 +337,8 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
         deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
         darlings = try c.decodeIfPresent([Darling].self, forKey: .darlings) ?? []
+        activity = try c.decodeIfPresent([ActivityEntry].self, forKey: .activity)
+        milestone = try c.decodeIfPresent(Milestone.self, forKey: .milestone)
         detachOutOfRangeNotes()
     }
 
@@ -305,5 +354,7 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         try c.encode(lastModified, forKey: .lastModified)
         try c.encodeIfPresent(groupID, forKey: .groupID)
         try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try c.encodeIfPresent(activity, forKey: .activity)
+        try c.encodeIfPresent(milestone, forKey: .milestone)
     }
 }

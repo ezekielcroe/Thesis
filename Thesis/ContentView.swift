@@ -49,6 +49,7 @@ struct ContentView: View {
 struct DocumentSidebar: View {
     @ObservedObject var manager: DocumentManager
     @AppStorage("showRecentlyDeleted") private var showingRecentlyDeleted = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -164,6 +165,9 @@ struct DocumentSidebar: View {
                         Text("No shelves or projects yet")
                     }
                 }
+                Button("Progress…") {
+                    openWindow(id: ProgressWindow.windowID, value: manager.progressScope(for: doc))
+                }
                 Button("Move Up") { manager.moveDocument(doc, by: -1) }
                 Button("Move Down") { manager.moveDocument(doc, by: 1) }
                 Menu("Export") {
@@ -216,6 +220,9 @@ struct DocumentSidebar: View {
                 Button("New Project on This Shelf") { manager.createGroup(.project, onShelf: group.id) }
             }
             Button("Rename…") { manager.renameGroup(group.id) }
+            if group.kind == .project {
+                Button("Progress…") { openWindow(id: ProgressWindow.windowID, value: ProgressScope.project(group.id)) }
+            }
             if group.kind == .project {
                 Menu("Move to") {
                     Button("Top Level") { manager.moveProject(group.id, toShelf: nil) }

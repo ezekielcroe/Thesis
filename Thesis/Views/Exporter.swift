@@ -199,7 +199,7 @@ enum Exporter {
                                               unwrap: !isRichText)
         let document = Document(title: prepared.title)
         document.content = prepared.content
-        document.takeSnapshot(name: "Imported", note: "From “\(url.lastPathComponent)”")
+        document.takeSnapshot(name: Snapshot.importedName, note: "From “\(url.lastPathComponent)”", baseline: true)
         return document
     }
 
