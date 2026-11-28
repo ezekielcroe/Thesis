@@ -54,7 +54,9 @@ struct DocumentSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Library").font(.headline)
+                Text("Library")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.secondary)
                 Spacer()
                 Menu {
                     Button("New Document") { manager.createNewDocument() }
@@ -67,17 +69,17 @@ struct DocumentSidebar: View {
                 .fixedSize()
                 .help("New document (⌘N), project or shelf")
             }
-            .padding()
-            .background(Color(NSColor.controlBackgroundColor))
-
-            Divider()
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
 
             if let reason = manager.saveErrorMessage {
                 SaveFailureBanner(reason: reason) { manager.saveDocuments() }
                 Divider()
             }
 
-            List {
+            // A selectable list: arrow keys move between documents when it has focus.
+            List(selection: selection) {
                 ForEach(Library.rows(documents: manager.documents, groups: manager.groups)) { row in
                     switch row {
                     case .group(let group, let depth):
@@ -99,6 +101,17 @@ struct DocumentSidebar: View {
                 return true
             }
         }
+    }
+
+    private var selection: Binding<UUID?> {
+        Binding(
+            get: { manager.selectedDocument?.id },
+            set: { id in
+                guard let id, id != manager.selectedDocument?.id,
+                      let doc = manager.documents.first(where: { $0.id == id }) else { return }
+                manager.selectedDocument = doc
+            }
+        )
     }
 
     // MARK: - Recently Deleted
@@ -144,10 +157,9 @@ struct DocumentSidebar: View {
     // MARK: - Rows
 
     private func documentRow(_ doc: Document, depth: Int) -> some View {
-        DocumentListItem(document: doc, isSelected: manager.selectedDocument?.id == doc.id)
+        DocumentListItem(document: doc)
             .padding(.leading, CGFloat(depth) * 14)
-            .contentShape(Rectangle())
-            .onTapGesture { manager.selectedDocument = doc }
+            .tag(doc.id)
             // Drag a document onto a shelf or project to move it there.
             .draggable(doc.id.uuidString)
             .contextMenu {
@@ -193,15 +205,17 @@ struct DocumentSidebar: View {
             }
             .buttonStyle(.plain)
             Image(systemName: group.kind.icon)
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(.secondary)
+                .frame(width: 16)
             Text(group.name)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
             Spacer()
             Text("\(count)")
-                .font(.system(size: 10))
+                .font(.system(size: 11).monospacedDigit())
                 .foregroundColor(.secondary)
+                .help(count == 1 ? "1 document" : "\(count) documents")
         }
         .padding(.leading, CGFloat(depth) * 14)
         .padding(.vertical, 3)
@@ -248,28 +262,26 @@ struct DocumentSidebar: View {
 
 struct DocumentListItem: View {
     @ObservedObject var document: Document
-    let isSelected: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(document.title.isEmpty ? "Untitled" : document.title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 13))
                     .lineLimit(1)
-                if document.hasUnsnapshottedChanges {
-                    Circle().fill(Color.orange).frame(width: 6, height: 6)
-                        .help("Changes since the last snapshot")
+                if let words = document.activity?.last?.totalWords, words > 0 {
+                    Text(words == 1 ? "1 word" : "\(words.formatted()) words")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundColor(.secondary)
                 }
             }
-            HStack {
-                Text(document.latestNamedSnapshot?.name ?? "No named snapshot")
-                    .font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1)
-                Spacer()
-                Text(document.lastModified, style: .relative)
-                    .font(.system(size: 10)).foregroundColor(.secondary)
+            Spacer(minLength: 4)
+            if document.hasUnsnapshottedChanges {
+                Circle().fill(Color.bluePencil).frame(width: 5, height: 5)
+                    .help("Changes since the last snapshot")
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
     }
 }
 
@@ -284,7 +296,7 @@ struct SaveFailureBanner: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Changes aren't being saved", systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.orange)
+                .foregroundColor(.redPencil)
             Text(reason)
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
@@ -294,7 +306,7 @@ struct SaveFailureBanner: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.08))
+        .background(Color.redPencil.opacity(0.08))
     }
 }
 
@@ -319,16 +331,28 @@ struct EmptyStateView: View {
     let onNewDocument: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "text.cursor").font(.system(size: 64)).foregroundColor(.secondary)
-            Text("No Document Selected").font(.title2).foregroundColor(.secondary)
-            Text("Create a document or pick one from the sidebar.")
-                .font(.body).foregroundColor(.secondary).multilineTextAlignment(.center)
-            Button(action: onNewDocument) {
-                Label("New Document", systemImage: "plus.circle.fill").font(.headline)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Nothing open")
+                .font(.prose(28))
+                .foregroundColor(.ink)
+            Text("Start a document, or choose one from the library. Thesis keeps a snapshot of the text as you write, so you can always see how it got here.")
+                .font(.prose(16))
+                .foregroundColor(.graphite)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("New Document", action: onNewDocument)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.bluePencil)
+                    .keyboardShortcut(.defaultAction)
+                Button("Open or Import…") { Exporter.showOpenPanel(into: DocumentManager.shared) }
             }
-            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.top, 6)
         }
+        .frame(maxWidth: 440, alignment: .leading)
+        .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper)
     }
 }

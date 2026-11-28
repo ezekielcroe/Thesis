@@ -37,16 +37,17 @@ struct EditorTextView: NSViewRepresentable {
         textView.isVerticallyResizable = true
         textView.autoresizingMask = [.width]
 
-        let baseFont = NSFont.systemFont(ofSize: 16)
-        let font = baseFont.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: 16) } ?? baseFont
+        let font = Theme.prose(Theme.proseSize)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 5
-        paragraph.paragraphSpacing = 6
+        paragraph.lineSpacing = Theme.proseLineSpacing
+        paragraph.paragraphSpacing = Theme.proseParagraphSpacing
 
         textView.isRichText = false
         textView.font = font
         textView.defaultParagraphStyle = paragraph
-        textView.typingAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.textColor]
+        textView.typingAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: Theme.ink]
+        textView.textColor = Theme.ink
+        textView.selectedTextAttributes = [.backgroundColor: Theme.highlighter, .foregroundColor: Theme.ink]
         textView.isAutomaticQuoteSubstitutionEnabled = true
         textView.isAutomaticDashSubstitutionEnabled = true
         textView.isAutomaticSpellingCorrectionEnabled = false
@@ -55,8 +56,9 @@ struct EditorTextView: NSViewRepresentable {
         textView.isEditable = true    // always: normal mode blocks typing in keyDown instead,
                                       // so engine edits still go through the undo system
         textView.drawsBackground = true
-        textView.backgroundColor = .textBackgroundColor
-        textView.textContainerInset = NSSize(width: 32, height: 24)
+        textView.backgroundColor = Theme.paper
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = Theme.paper
 
         textView.string = document.content
         if let storage = textView.textStorage, storage.length > 0 {
@@ -81,7 +83,7 @@ struct EditorTextView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? ModalTextView else { return }
-        textView.insertionPointColor = engine.mode == .insert ? .textColor : .systemBlue
+        textView.mode = engine.mode
         textView.showNotes(document.notes)
         if let styler = context.coordinator.styler, styler.enabled != markdownStyling,
            let storage = textView.textStorage {
@@ -146,6 +148,82 @@ struct EditorTextView: NSViewRepresentable {
 
 final class ModalTextView: NSTextView, TextBuffer {
     weak var engine: EditorEngine?
+
+    /// The editing mode, shown by the margin rule's colour and the caret.
+    var mode: EditorMode = .insert {
+        didSet {
+            guard mode != oldValue else { return }
+            insertionPointColor = mode.caretColor
+            setNeedsDisplay(visibleRect)
+        }
+    }
+    /// The Visual selection or search preview currently highlighted.
+    private var highlightedRange: NSRange?
+
+    // MARK: Page layout
+
+    /// Keeps the text in a centred column no wider than `Theme.measure`, with room on the
+    /// left for the margin rule.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let side = max(64, (newSize.width - Theme.measure) / 2)
+        if textContainerInset.width != side {
+            textContainerInset = NSSize(width: side, height: 28)
+        }
+    }
+
+    // MARK: The margin rule
+
+    /// A short rule in the left margin beside what the cursor is working on: the current
+    /// paragraph, or the Visual selection. Its colour is the mode's.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let layoutManager = layoutManager, let container = textContainer else { return }
+        let ns = string as NSString
+        let target: NSRange
+        if mode == .visual, let highlighted = highlightedRange {
+            target = highlighted
+        } else {
+            let cursor = min(selectedRange().location, ns.length)
+            var paragraph = ns.paragraphRange(for: NSRange(location: cursor, length: 0))
+            while paragraph.length > 0,
+                  let scalar = Unicode.Scalar(ns.character(at: NSMaxRange(paragraph) - 1)),
+                  CharacterSet.newlines.contains(scalar) { paragraph.length -= 1 }
+            target = paragraph
+        }
+        var box: NSRect
+        if target.length > 0 {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: target, actualCharacterRange: nil)
+            box = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+        } else if ns.length == 0 || target.location >= ns.length {
+            box = layoutManager.extraLineFragmentRect
+            if box.isEmpty, ns.length > 0 {
+                let last = layoutManager.glyphRange(forCharacterRange: NSRange(location: ns.length - 1, length: 1),
+                                                    actualCharacterRange: nil)
+                box = layoutManager.lineFragmentUsedRect(forGlyphAt: last.location, effectiveRange: nil)
+            }
+        } else {
+            let glyph = layoutManager.glyphIndexForCharacter(at: target.location)
+            box = layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+        }
+        if box.isEmpty { box.size.height = font?.boundingRectForFont.height ?? 20 }
+        let origin = textContainerOrigin
+        let bar = NSRect(x: origin.x - 26, y: origin.y + box.minY + 4,
+                         width: 3, height: max(14, box.height - Theme.proseParagraphSpacing - 6))
+        guard bar.intersects(rect) else { return }
+        mode.ruleColor.setFill()
+        NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        setNeedsDisplay(visibleRect)
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        setNeedsDisplay(visibleRect)
+    }
 
     /// Arrows, Home/End, Page Up/Down keep their usual meaning in every mode.
     private static let passthroughKeyCodes: Set<UInt16> = [123, 124, 125, 126, 115, 116, 119, 121]
@@ -245,19 +323,18 @@ final class ModalTextView: NSTextView, TextBuffer {
     }
 
     func setHighlight(_ range: NSRange?) {
+        defer { setNeedsDisplay(visibleRect) }
+        highlightedRange = nil
         guard let layoutManager = layoutManager else { return }
         layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: fullRange)
         guard let range = range else { return }
         let target = clamp(range)
         guard target.length > 0 else { return }
-        layoutManager.addTemporaryAttribute(
-            .backgroundColor,
-            value: NSColor.selectedTextBackgroundColor.withAlphaComponent(0.6),
-            forCharacterRange: target
-        )
+        highlightedRange = target
+        layoutManager.addTemporaryAttribute(.backgroundColor, value: Theme.highlighter, forCharacterRange: target)
     }
 
-    /// Dotted purple underline under text that has an open note.
+    /// A dotted blue-pencil underline under text that has an open note.
     func showNotes(_ notes: [Note]) {
         guard let layoutManager = layoutManager else { return }
         layoutManager.removeTemporaryAttribute(.underlineStyle, forCharacterRange: fullRange)
@@ -267,7 +344,7 @@ final class ModalTextView: NSTextView, TextBuffer {
             let target = clamp(note.range)
             guard target.length > 0 else { continue }
             layoutManager.addTemporaryAttributes(
-                [.underlineStyle: style, .underlineColor: NSColor.systemPurple],
+                [.underlineStyle: style, .underlineColor: Theme.bluePencil],
                 forCharacterRange: target
             )
         }

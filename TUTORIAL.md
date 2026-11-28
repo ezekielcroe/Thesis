@@ -38,11 +38,14 @@ you think in the units you actually write in: **words, clauses, sentences and pa
 
 Thesis has three modes:
 
-| Mode | What it's for | Border colour |
+| Mode | What it's for | Margin mark |
 |---|---|---|
-| **Insert** | Writing. Ordinary typing, exactly like any Mac text editor. | green |
+| **Insert** | Writing. Ordinary typing, exactly like any Mac text editor. | faint grey |
 | **Normal** | Moving and editing by unit: "next sentence", "delete this clause", "move this paragraph". | blue |
-| **Visual** | Selecting whole sentences or paragraphs to act on together. | orange |
+| **Visual** | Selecting whole sentences or paragraphs to act on together. | yellow, like a highlighter |
+
+The margin mark is a short rule in the left margin beside the paragraph you're working on (in
+Visual mode, beside the selection).
 
 You switch between them on purpose. Writing, navigating and revising then feel distinct, and a
 single keystroke in Normal mode can do what would take a careful mouse drag elsewhere.
@@ -63,14 +66,15 @@ or right-clicking it in the sidebar and choosing **Rename…**.
 
 The window has four parts:
 
-- **Sidebar (left).** Your documents. An **orange dot** means the document has changes since its
-  last snapshot. Under each title is the name of its latest named snapshot.
-- **Header (top).** The title, plus buttons for **Statistics**, **Progress**, **Preview**,
-  **Export** and the **Evolution** panel.
-- **Editor (middle).** Your text. The coloured border shows the mode.
-- **Status bar (bottom).** The mode on the left (`NORMAL`, `INSERT`, `VISUAL`, or what you're
+- **Sidebar (left).** Your documents, with their word counts. A **blue dot** means the document
+  has changes since its last snapshot. Use the arrow keys to move between documents.
+- **Toolbar (top).** Buttons for **Statistics**, **Progress**, **Preview**, **Export** and the
+  **Evolution** panel.
+- **Page (middle).** The title runs along the top of the page (click it to rename), and the
+  text sits in a column of comfortable width. The mark in the left margin shows the mode.
+- **Status line (bottom).** The mode on the left (Normal, Insert, Visual, or what you're
   typing on the command line), then messages or when the last snapshot was taken, and on the right
-  the paragraph (¶), sentence (S) and word (W) counts. Click the counts to open Statistics.
+  the word count. Click it to open Statistics.
 
 A new, empty document opens in **Insert** mode, so you can start typing straight away. A
 document that already has text opens in **Normal** mode.
@@ -86,8 +90,8 @@ you switch documents or quit. There is no "Save" to remember. (⌘S does somethi
 In Insert mode Thesis is an ordinary text editor. Type, use the arrow keys, click with the mouse,
 select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual.
 
-When you've finished a stretch of writing, press **ESC**. The border turns blue and you're in
-Normal mode.
+When you've finished a stretch of writing, press **ESC**. The margin mark turns blue and you're
+in Normal mode.
 
 > **One line is one paragraph.** Press Return once to start a new paragraph. Long lines wrap
 > on screen, so there's no need to break them yourself. Blank lines between paragraphs are
@@ -216,7 +220,7 @@ statistics on the selection alone (see [section 12](#12-statistics-analysing-you
 ### Search
 
 Press `/`, type what you're looking for, and press Return. The search ignores capitals. As you
-type, the nearest match is highlighted and the status bar shows how many there are. Then:
+type, the nearest match is highlighted and the status line shows how many there are. Then:
 
 - `n` jumps to the next match, and `N` to the previous one. Both wrap around the document.
 - ESC cancels the search.
@@ -289,7 +293,7 @@ named snapshot (or since you started, if there isn't one):
 
 - **added** text is shown plainly,
 - **cut** text is struck through,
-- **reworded** sentences show the words that changed inline (removed in red, added in green),
+- **reworded** sentences show the words that changed inline (removed in red, added in blue),
 - **rewritten** sentences show the old version struck through above the new one.
 
 Each change has a **"Why?"** field. Fill in as many or as few as you like: "cut the anecdote, it
@@ -307,7 +311,7 @@ anything you cut.
 
 ## 10. The Evolution panel: history, darlings and notes
 
-Press **⌘E** (or click **Evolution** in the header) to open the panel on the right. It has three
+Press **⌘E** (or click **Evolution** in the toolbar) to open the panel on the right. It has three
 tabs.
 
 ### History
@@ -348,7 +352,7 @@ Notes are comments attached to your text, like margin notes.
 - In Normal mode, press `m` followed by an object: `mw`, `mc`, `ms` or `mp` notes a word, clause,
   sentence or paragraph. In Visual mode, `m` notes the selection.
 - Choose a kind (**Note**, **Question** or **To do**), write the note, and press ⌘Return.
-- Text with an open note gets a dotted purple underline.
+- Text with an open note gets a dotted blue underline.
 - `]` and `[` jump to the next and previous note in the text.
 
 In the Notes tab you can jump to a note's text (the location icon), **Resolve** or **Reopen** it,
@@ -396,8 +400,8 @@ editor is replaced by the formatted document with its title. In the preview:
 
 ## 12. Statistics: analysing your prose
 
-Press **⇧⌘I**, click the chart button in the header, type `:stats`, or click the counts in the
-status bar.
+Press **⇧⌘I**, click the chart button in the toolbar, type `:stats`, or click the word count in the
+status line.
 
 ### Choosing what to analyse
 
@@ -556,7 +560,7 @@ their shape. Files with one paragraph per line are left as they are.
 
 ### Exporting your current text
 
-Choose **File ▸ Export**, the **Export** button in the header, **Export** in the sidebar's
+Choose **File ▸ Export**, the **Export** button in the toolbar, **Export** in the sidebar's
 right-click menu, or a `:export` command:
 
 | Format | Contains |
@@ -570,7 +574,7 @@ right-click menu, or a `:export` command:
 
 The history in the Evolution panel can be exported as a document of its own, to share with a
 supervisor, keep with your submission, or archive. Choose **Export ▸ Evolution Log** in the File
-menu or the header, the share button at the top of the History tab, or `:export log` (add `pdf` or
+menu or the toolbar, the share button at the top of the History tab, or `:export log` (add `pdf` or
 `docx` for those formats; Markdown is the default).
 
 The log contains:
@@ -681,7 +685,7 @@ Run Thesis once so macOS registers it. If Finder still offers another app, right
 and choose **Open With ▸ Thesis**.
 
 **A key does nothing.**
-Check the mode in the status bar. Letter keys type in Insert mode and act in Normal mode. After
+Check the mode in the status line. Letter keys type in Insert mode and act in Normal mode. After
 a verb (`d`, `c`, `y`, `m`), Thesis waits for an object (`w`, `c`, `s`, `p`); press ESC to cancel.
 
 **Why is undo two steps after `c`?**

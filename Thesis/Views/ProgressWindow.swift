@@ -134,8 +134,14 @@ struct ProgressWindow: View {
     var body: some View {
         Group {
             if let title = manager.title(of: scope) {
-                ScrollView { content(title: title).padding(24) }
-                    .navigationTitle("Progress — \(title)")
+                ScrollView {
+                    content(title: title)
+                        .padding(.horizontal, 48)
+                        .padding(.vertical, 40)
+                        .frame(maxWidth: .infinity)
+                }
+                .background(Color.paper)
+                .navigationTitle("Progress: \(title)")
             } else {
                 Text("This project or document no longer exists.")
                     .foregroundColor(.secondary)
@@ -199,46 +205,72 @@ struct ProgressWindow: View {
 
     @ViewBuilder
     private func content(title: String) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.title.weight(.semibold))
+        VStack(alignment: .leading, spacing: 36) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.prose(32)).foregroundColor(.ink)
                 if let report {
                     let count = manager.documents(in: scope).count
-                    Text("\(count) \(count == 1 ? "document" : "documents") · \(report.currentWords.formatted()) words")
-                        .foregroundColor(.secondary)
+                    Text("\(count == 1 ? "One document" : "\(count) documents"), \(report.currentWords.formatted()) words")
+                        .font(.system(size: 13))
+                        .foregroundColor(.graphite)
                 }
-            }
-
-            if documentsBeingRead > 0 {
-                Label("Reading your snapshot history to work out past progress…", systemImage: "clock.arrow.circlepath")
-                    .foregroundColor(.secondary)
+                if documentsBeingRead > 0 {
+                    Text("Working out past progress from your snapshot history…")
+                        .font(.system(size: 13))
+                        .foregroundColor(.graphite)
+                }
             }
 
             if let report {
                 milestoneSection(report)
                 if report.hasActivity {
-                    Picker("Period", selection: $period) {
-                        ForEach(ProgressPeriod.allCases) { Text($0.title).tag($0) }
+                    VStack(alignment: .leading, spacing: 18) {
+                        Picker("Period", selection: $period) {
+                            ForEach(ProgressPeriod.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: 340)
+                        Text(Self.periodSentence(report.summary, period: period))
+                            .font(.prose(20))
+                            .foregroundColor(.ink)
+                            .lineSpacing(5)
+                            .fixedSize(horizontal: false, vertical: true)
+                        figures(report.summary)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 360)
-                    figures(report.summary)
                     dailyChart(report)
                     totalsChart(report)
                     if report.documents.count > 1 { focus(report) }
                     checkpoints(report)
                     explanation
                 } else if documentsBeingRead == 0 {
-                    Text("No writing recorded yet. Every snapshot records the words you add and cut; write for a while and your pace appears here.")
-                        .foregroundColor(.secondary)
+                    Text("Nothing written here yet. Each snapshot records the words you add and cut; once you've written for a while, your pace appears here.")
+                        .font(.prose(17))
+                        .foregroundColor(.graphite)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 ProgressView().controlSize(.small)
             }
         }
-        .frame(maxWidth: 760, alignment: .leading)
+        .frame(maxWidth: 680, alignment: .leading)
+    }
+
+    /// The period's work as one plain sentence.
+    static func periodSentence(_ s: Velocity.Summary, period: ProgressPeriod) -> String {
+        let when: String
+        switch period {
+        case .week: when = "In the last 7 days"
+        case .month: when = "In the last 30 days"
+        case .all: when = "So far"
+        }
+        guard s.added + s.cut > 0 else { return "\(when) you haven't changed the text." }
+        let net = s.net >= 0 ? "a net gain of \(s.net.formatted())" : "a net loss of \((-s.net).formatted())"
+        return "\(when) you wrote \(s.added.formatted()) words and cut \(s.cut.formatted()), \(net), over \(s.writingDays == 1 ? "one writing day" : "\(s.writingDays) writing days")."
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text).font(.prose(19)).foregroundColor(.ink)
     }
 
     // MARK: Milestone
@@ -246,31 +278,39 @@ struct ProgressWindow: View {
     @ViewBuilder
     private func milestoneSection(_ report: ProgressReport) -> some View {
         let milestone = manager.milestone(for: scope)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(milestone?.name ?? "Milestone").font(.headline)
+                sectionTitle(milestone?.name ?? "No milestone yet")
                 Spacer()
                 Button(milestone == nil ? "Set Milestone…" : "Edit Milestone…") { editingMilestone = true }
             }
             if let milestone, let projection = report.projection {
                 let fraction = min(1, Double(report.currentWords) / Double(max(1, milestone.targetWords)))
-                ProgressView(value: fraction)
-                Text("\(report.currentWords.formatted()) of \(milestone.targetWords.formatted()) words (\(Int((fraction * 100).rounded()))%)")
-                    .font(.callout)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.rule)
+                        Capsule().fill(Color.bluePencil).frame(width: max(4, geo.size.width * fraction))
+                    }
+                }
+                .frame(height: 6)
+                .accessibilityElement()
+                .accessibilityLabel("\(Int((fraction * 100).rounded())) percent of the target")
+                Text("\(report.currentWords.formatted()) of \(milestone.targetWords.formatted()) words\(milestone.deadline.map { ", due \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")")
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundColor(.graphite)
                 Text(Self.projectionText(projection, milestone: milestone, recent: report.recentPace))
-                    .font(.callout)
-                    .foregroundColor(.secondary)
+                    .font(.prose(17))
+                    .foregroundColor(.ink)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Set a target word count, and a deadline if you have one, to see when you're likely to reach it at your pace so far.")
-                    .font(.callout)
-                    .foregroundColor(.secondary)
+                Text("Give this work a target word count, and a deadline if it has one, to see when you're likely to reach it at the pace you actually keep.")
+                    .font(.prose(17))
+                    .foregroundColor(.graphite)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .background(Color.secondary.opacity(0.06))
-        .cornerRadius(8)
     }
 
     static func projectionText(_ p: Velocity.Projection, milestone: Milestone, recent: Velocity.Pace?) -> String {
@@ -310,78 +350,96 @@ struct ProgressWindow: View {
 
     // MARK: Figures
 
+    /// A ledger: label, figure, and what the figure means.
     private func figures(_ s: Velocity.Summary) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12, alignment: .topLeading)],
-                  alignment: .leading, spacing: 12) {
-            figure("Words added", s.added.formatted())
-            figure("Words cut", s.cut.formatted())
-            figure("Net", (s.net > 0 ? "+" : "") + s.net.formatted())
-            figure("Revision ratio",
-                   s.revisionRatio.map { "\(Int(($0 * 100).rounded()))%" } ?? "—",
-                   s.revisionRatio.map { "Cut \(Int(($0 * 100).rounded())) for every 100 written" })
-            figure("Kind of work", s.phase.title, s.phase.detail)
-            figure("Writing days", "\(s.writingDays)")
-            figure("Sessions", "\(s.sessions.count)", typicalSession(s.sessions))
-            figure("Words per hour", s.wordsPerHour.map { Int($0.rounded()).formatted() } ?? "—",
-                   "Rough, from snapshot times")
+        VStack(spacing: 0) {
+            ledgerRow("Revision ratio", s.revisionRatio.map { "\(Int(($0 * 100).rounded()))%" } ?? "None",
+                      s.revisionRatio.map { "You cut \(Int(($0 * 100).rounded())) words for every 100 you wrote." })
+            ledgerRow("Kind of work", s.phase.title, s.phase.detail)
+            ledgerRow("Sessions", "\(s.sessions.count)", typicalSession(s.sessions))
+            ledgerRow("Words per hour", s.wordsPerHour.map { Int($0.rounded()).formatted() } ?? "Not enough timed writing",
+                      "Rough: worked out from when snapshots were taken.")
         }
+        .overlay(alignment: .top) { Rectangle().fill(Color.rule).frame(height: 1) }
     }
 
-    private func figure(_ label: String, _ value: String, _ detail: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundColor(.secondary)
-            Text(value).font(.title2.monospacedDigit())
-            if let detail {
-                Text(detail).font(.caption).foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private func ledgerRow(_ label: String, _ value: String, _ note: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundColor(.graphite)
+                .frame(width: 130, alignment: .leading)
+            Text(value)
+                .font(.prose(17))
+                .foregroundColor(.ink)
+                .frame(width: 150, alignment: .leading)
+            Text(note ?? "")
+                .font(.system(size: 12))
+                .foregroundColor(.graphite)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.secondary.opacity(0.06))
-        .cornerRadius(8)
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.rule).frame(height: 1) }
     }
 
     private func typicalSession(_ sessions: [Velocity.Session]) -> String? {
         let lengths = sessions.map(\.duration).filter { $0 >= 60 }.sorted()
         guard !lengths.isEmpty else { return nil }
         let median = lengths[lengths.count / 2]
-        return "Typically \(Duration.seconds(median).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))"
+        return "Usually about \(Duration.seconds(median).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))"
     }
 
     // MARK: Charts
 
     private func dailyChart(_ report: ProgressReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Words added and cut each day").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Each day")
+            Text("Words written above the line, words cut below it.")
+                .font(.system(size: 12)).foregroundColor(.graphite)
             Chart {
                 ForEach(report.days) { day in
                     BarMark(x: .value("Day", day.date, unit: .day), y: .value("Words", day.added))
-                        .foregroundStyle(by: .value("Change", "Added"))
+                        .foregroundStyle(by: .value("Change", "Written"))
                     BarMark(x: .value("Day", day.date, unit: .day), y: .value("Words", -day.cut))
                         .foregroundStyle(by: .value("Change", "Cut"))
                 }
+                RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.rule)
             }
-            .chartForegroundStyleScale(["Added": Color.green.opacity(0.75), "Cut": Color.red.opacity(0.6)])
+            .chartForegroundStyleScale(["Written": Color.bluePencil.opacity(0.8), "Cut": Color.redPencil.opacity(0.7)])
+            .chartLegend(.hidden)
+            .chartYAxis {
+                AxisMarks { value in
+                    AxisGridLine().foregroundStyle(Color.rule)
+                    AxisValueLabel { if let v = value.as(Int.self) { Text(abs(v).formatted()) } }
+                }
+            }
             .frame(height: 200)
         }
     }
 
     private func totalsChart(_ report: ProgressReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Length over time").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Length over time")
             Chart {
                 ForEach(report.totals) { point in
                     LineMark(x: .value("Day", point.date, unit: .day), y: .value("Words", point.words))
                         .interpolationMethod(.stepEnd)
+                        .foregroundStyle(Color.ink)
                 }
                 if let target = manager.milestone(for: scope)?.targetWords {
                     RuleMark(y: .value("Target", target))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .foregroundStyle(.secondary)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                        .foregroundStyle(Color.bluePencil)
                         .annotation(position: .top, alignment: .leading) {
-                            Text("Target").font(.caption).foregroundColor(.secondary)
+                            Text("Target, \(target.formatted()) words").font(.system(size: 11)).foregroundColor(.bluePencil)
                         }
+                }
+            }
+            .chartYAxis {
+                AxisMarks { _ in
+                    AxisGridLine().foregroundStyle(Color.rule)
+                    AxisValueLabel()
                 }
             }
             .frame(height: 180)
@@ -392,25 +450,29 @@ struct ProgressWindow: View {
 
     private func focus(_ report: ProgressReport) -> some View {
         let largest = max(1, report.documents.map { $0.added + $0.cut }.max() ?? 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Where the work went").font(.headline)
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Where the work went")
             ForEach(report.documents.sorted { $0.added + $0.cut > $1.added + $1.cut }) { doc in
-                HStack(spacing: 12) {
-                    Text(doc.title).lineLimit(1).frame(width: 200, alignment: .leading)
+                HStack(spacing: 14) {
+                    Text(doc.title)
+                        .font(.prose(15))
+                        .foregroundColor(.ink)
+                        .lineLimit(1)
+                        .frame(width: 220, alignment: .leading)
                     GeometryReader { geo in
                         let width = geo.size.width * CGFloat(doc.added + doc.cut) / CGFloat(largest)
-                        HStack(spacing: 0) {
-                            Rectangle().fill(Color.green.opacity(0.75))
+                        HStack(spacing: 1) {
+                            Rectangle().fill(Color.bluePencil)
                                 .frame(width: width * CGFloat(doc.added) / CGFloat(max(1, doc.added + doc.cut)))
-                            Rectangle().fill(Color.red.opacity(0.6))
+                            Rectangle().fill(Color.redPencil)
                         }
-                        .frame(width: width)
+                        .frame(width: max(0, width))
                     }
-                    .frame(height: 10)
-                    Text("+\(doc.added.formatted()) / −\(doc.cut.formatted())")
-                        .font(.caption.monospacedDigit())
-                        .foregroundColor(.secondary)
-                        .frame(width: 120, alignment: .trailing)
+                    .frame(height: 6)
+                    Text("\(doc.added.formatted()) written, \(doc.cut.formatted()) cut")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundColor(.graphite)
+                        .frame(width: 170, alignment: .trailing)
                 }
             }
         }
@@ -418,26 +480,28 @@ struct ProgressWindow: View {
 
     @ViewBuilder
     private func checkpoints(_ report: ProgressReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Named snapshots").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Named snapshots")
             if report.checkpoints.isEmpty {
-                Text("None in this period. Naming a snapshot (⌘S or :w) with what you worked on makes it easy to see later where your attention went.")
-                    .font(.callout).foregroundColor(.secondary)
+                Text("None in this period. Naming a snapshot after what you worked on (⌘S or :w) shows later where your attention went.")
+                    .font(.system(size: 13)).foregroundColor(.graphite)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(report.checkpoints.prefix(30)) { checkpoint in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(checkpoint.name).fontWeight(.medium)
-                        if report.documents.count > 1 {
-                            Text(checkpoint.document).foregroundColor(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(checkpoint.date.formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundColor(.graphite)
+                        .frame(width: 56, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(checkpoint.name).font(.prose(16)).foregroundColor(.ink)
+                        if !checkpoint.note.isEmpty {
+                            Text(checkpoint.note).font(.system(size: 12)).foregroundColor(.graphite)
                         }
-                        Spacer()
-                        Text(checkpoint.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundColor(.secondary)
                     }
-                    if !checkpoint.note.isEmpty {
-                        Text(checkpoint.note).font(.callout).foregroundColor(.secondary)
+                    Spacer()
+                    if report.documents.count > 1 {
+                        Text(checkpoint.document).font(.system(size: 12)).foregroundColor(.graphite).lineLimit(1)
                     }
                 }
             }
@@ -446,14 +510,14 @@ struct ProgressWindow: View {
 
     private var explanation: some View {
         Text("""
-        How this is worked out: every snapshot compares the text with the one before, sentence by sentence. \
-        Words added include the new words of reworded and rewritten sentences; words cut include the ones \
+        How this is worked out: each snapshot compares the text with the one before, sentence by sentence. \
+        Words written include the new words of reworded and rewritten sentences; words cut include the ones \
         they replaced; moving text counts as neither. Imports and restored versions set the length without \
         counting as writing. A session is writing with no gap longer than 30 minutes. Pace uses your last \
         \(ProgressReport.recentWritingDays) writing days and your whole history, which is why the finish is a range.
         """)
-        .font(.caption)
-        .foregroundColor(.secondary)
+        .font(.system(size: 11))
+        .foregroundColor(.graphite)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -20,55 +20,54 @@ struct EditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            HSplitView {
-                VStack(spacing: 0) {
-                    ZStack(alignment: .topTrailing) {
-                        // The editor stays alive under the preview, so undo history,
-                        // the cursor and the mode survive switching back and forth.
-                        EditorTextView(document: document, engine: engine, markdownStyling: markdownStyling)
-                            .border(engine.mode.color.opacity(0.5), width: 2)
-                        if let op = engine.pendingOperator, !showingPreview {
-                            OperatorHelp(op: op).padding(10)
-                        }
-                        if showingPreview {
-                            MarkdownPreview(title: document.title, markdown: document.content,
-                                            onClose: { togglePreview() })
-                                .border(Color.gray.opacity(0.5), width: 2)
-                        }
+        HSplitView {
+            VStack(spacing: 0) {
+                pageTitle
+                ZStack(alignment: .topTrailing) {
+                    // The editor stays alive under the preview, so undo history,
+                    // the cursor and the mode survive switching back and forth.
+                    EditorTextView(document: document, engine: engine, markdownStyling: markdownStyling)
+                    if let op = engine.pendingOperator, !showingPreview {
+                        OperatorHelp(op: op).padding(16)
                     }
-                    StatusBar(
-                        isPreviewing: showingPreview,
-                        mode: engine.mode,
-                        pending: engine.pending,
-                        message: engine.message,
-                        stats: engine.stats,
-                        snapshotInfo: snapshotInfo,
-                        hasUnsnapshottedChanges: document.hasUnsnapshottedChanges,
-                        openNotes: document.notes.filter { !$0.resolved }.count,
-                        searchMatchCount: engine.searchMatchCount,
-                        onShowStatistics: { engine.openStatistics() }
-                    )
+                    if showingPreview {
+                        MarkdownPreview(title: document.title, markdown: document.content,
+                                        onClose: { togglePreview() })
+                    }
                 }
-                .frame(minWidth: 480)
+                StatusBar(
+                    isPreviewing: showingPreview,
+                    mode: engine.mode,
+                    pending: engine.pending,
+                    message: engine.message,
+                    stats: engine.stats,
+                    snapshotInfo: snapshotInfo,
+                    hasUnsnapshottedChanges: document.hasUnsnapshottedChanges,
+                    openNotes: document.notes.filter { !$0.resolved }.count,
+                    searchMatchCount: engine.searchMatchCount,
+                    onShowStatistics: { engine.openStatistics() },
+                    onShowNotes: { panelTab = .notes; showingPanel = true }
+                )
+            }
+            .background(Color.paper)
+            .frame(minWidth: 480)
 
-                if showingPanel {
-                    HistoryPanel(
-                        document: document,
-                        tab: $panelTab,
-                        onJump: { engine.jump(to: $0) },
-                        onRestore: { engine.restore($0) },
-                        onReview: { engine.openReview() },
-                        onPutInRegister: { engine.putInRegister($0) },
-                        onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
-                        onClose: { showingPanel = false }
-                    )
-                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 440)
-                }
+            if showingPanel {
+                HistoryPanel(
+                    document: document,
+                    tab: $panelTab,
+                    onJump: { engine.jump(to: $0) },
+                    onRestore: { engine.restore($0) },
+                    onReview: { engine.openReview() },
+                    onPutInRegister: { engine.putInRegister($0) },
+                    onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
+                    onClose: { showingPanel = false }
+                )
+                .frame(minWidth: 280, idealWidth: 340, maxWidth: 440)
             }
         }
+        .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
+        .toolbar { toolbarItems }
         .sheet(item: $engine.activeSheet) { sheet in
             switch sheet {
             case .review:
@@ -128,50 +127,55 @@ struct EditorView: View {
         .onDisappear { engine.flushSnapshots() }
     }
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            Button {
-                documentManager.requestName(for: document)
-            } label: {
-                HStack(spacing: 6) {
-                    Text(document.title.isEmpty ? "Untitled" : document.title)
-                        .font(.title2)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    Image(systemName: "pencil")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
+    /// The title as a running head, lined up with the text column, quiet enough not to
+    /// compete with the document's own headings. Click to rename.
+    private var pageTitle: some View {
+        Button {
+            documentManager.requestName(for: document)
+        } label: {
+            Text(document.title.isEmpty ? "Untitled" : document.title)
+                .font(.custom("Charter", size: 15).italic())
+                .foregroundColor(.graphite)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: Theme.measure - 10, alignment: .leading)
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Rename (⇧⌘R or :rename)")
-            .padding()
-            Spacer()
+        }
+        .buttonStyle(.plain)
+        .help("Rename (⇧⌘R or :rename)")
+        .padding(.horizontal, 69)
+        .padding(.top, 22)
+        .padding(.bottom, 0)
+        .frame(maxWidth: .infinity)
+        .opacity(showingPreview ? 0 : 1)
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 engine.openStatistics()
             } label: {
                 Label("Statistics", systemImage: "chart.bar.xaxis")
             }
-            .buttonStyle(.borderless)
             .keyboardShortcut("i", modifiers: [.command, .shift])
-            .help("Counts and sentence/paragraph lengths (⇧⌘I or :stats)")
+            .help("Statistics: sentence lengths, rhythm and repeated words (⇧⌘I or :stats)")
+
             Button {
                 openProgress()
             } label: {
                 Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
             }
-            .buttonStyle(.borderless)
-            .help("Writing pace and milestone for this project (:progress)")
+            .help("Progress: your pace and milestone for this project (:progress)")
+
             Button {
                 togglePreview()
             } label: {
-                Label(showingPreview ? "Edit" : "Preview",
-                      systemImage: showingPreview ? "pencil.line" : "eye")
+                Label(showingPreview ? "Edit" : "Preview", systemImage: showingPreview ? "pencil.line" : "eye")
             }
-            .buttonStyle(.borderless)
             .keyboardShortcut("p", modifiers: [.command, .shift])
-            .help("Show the formatted document (⇧⌘P or :preview); ESC to go back")
+            .help(showingPreview ? "Back to the text (Esc or ⇧⌘P)" : "Show the formatted document (⇧⌘P or :preview)")
+
             Menu {
                 ForEach(ExportFormat.allCases) { format in
                     Button(format.menuTitle) { Exporter.export(document, as: format) }
@@ -183,19 +187,16 @@ struct EditorView: View {
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            .help("Export this document or its evolution log")
+
             Button {
                 showingPanel.toggle()
             } label: {
-                Label(showingPanel ? "Hide Evolution" : "Evolution",
-                      systemImage: showingPanel ? "sidebar.right" : "clock.arrow.circlepath")
+                Label("Evolution", systemImage: "sidebar.right")
             }
-            .buttonStyle(.borderless)
             .keyboardShortcut("e", modifiers: [.command])
-            .padding(.trailing)
+            .help(showingPanel ? "Hide the Evolution panel (⌘E)" : "Show history, darlings and notes (⌘E)")
         }
-        .background(Color(NSColor.controlBackgroundColor))
     }
 
     private func openProgress() {
@@ -224,6 +225,7 @@ struct EditorView: View {
 
 // MARK: - Operator help
 
+/// After a verb (d, c, y, m): the objects it can take.
 struct OperatorHelp: View {
     let op: Operator
     private static let objects: [(key: String, name: String)] = [
@@ -231,41 +233,59 @@ struct OperatorHelp: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(op.displayName.uppercased())…")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-            Divider()
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(op.displayName)…")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.ink)
             ForEach(Self.objects, id: \.key) { item in
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Text(item.key)
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .frame(width: 14)
-                    Text(item.name).font(.system(size: 11)).foregroundColor(.secondary)
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.bluePencil)
+                        .frame(width: 12)
+                    Text(item.name).font(.system(size: 12)).foregroundColor(.graphite)
                 }
             }
-            Divider()
-            Text("ESC to cancel").font(.system(size: 10)).foregroundColor(.secondary)
+            Text("Esc to cancel")
+                .font(.system(size: 11))
+                .foregroundColor(.graphite)
+                .padding(.top, 2)
         }
-        .padding(10)
-        .background(.ultraThinMaterial)
-        .cornerRadius(8)
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+        .padding(12)
+        .background(Color.paper)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.rule))
+        .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
     }
 }
 
-// MARK: - Status bar
+// MARK: - Mode colours
 
 extension EditorMode {
-    var color: Color {
+    /// The margin rule beside the paragraph being worked on: quiet graphite while
+    /// writing, blue pencil while editing, the highlighter's edge while selecting.
+    var ruleColor: NSColor {
         switch self {
-        case .normal: return .blue
-        case .insert: return .green
-        case .visual: return .orange
-        case .command: return .purple
-        case .search: return .teal
+        case .insert: return Theme.graphite.withAlphaComponent(0.4)
+        case .normal: return Theme.bluePencil
+        case .visual: return Theme.highlighterEdge
+        case .command, .search: return Theme.graphite
         }
     }
+
+    var caretColor: NSColor {
+        switch self {
+        case .insert: return Theme.ink
+        case .normal: return Theme.bluePencil
+        case .visual: return Theme.highlighterEdge
+        case .command, .search: return Theme.graphite
+        }
+    }
+
+    var color: Color { Color(nsColor: ruleColor) }
 }
+
+// MARK: - Status line
 
 struct StatusBar: View {
     var isPreviewing = false
@@ -278,60 +298,84 @@ struct StatusBar: View {
     let openNotes: Int
     let searchMatchCount: Int
     var onShowStatistics: (() -> Void)?
+    var onShowNotes: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(modeLabel)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(isPreviewing ? Color.gray : mode.color)
-                .cornerRadius(4)
-
+        HStack(spacing: 14) {
+            modeMark
             if let message = message {
-                Text(message).font(.system(size: 11)).lineLimit(1)
+                Text(message).foregroundColor(.ink).lineLimit(1)
             } else {
-                Text(snapshotInfo)
-                    .font(.system(size: 11))
-                    .foregroundColor(hasUnsnapshottedChanges ? .orange : .secondary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if hasUnsnapshottedChanges {
+                        Circle().fill(Color.bluePencil).frame(width: 5, height: 5)
+                            .help("Changes since the last snapshot")
+                    }
+                    Text(snapshotInfo).foregroundColor(.graphite).lineLimit(1)
+                }
             }
-
-            Spacer()
-
+            Spacer(minLength: 12)
             if openNotes > 0 {
-                Label("\(openNotes)", systemImage: "note.text")
-                    .font(.system(size: 11))
-                    .foregroundColor(.purple)
+                Button { onShowNotes?() } label: {
+                    Text(openNotes == 1 ? "1 open note" : "\(openNotes) open notes")
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.bluePencil)
+                .help("Show notes")
             }
-            Button {
-                onShowStatistics?()
-            } label: {
-                Text("\(stats.paragraphs) ¶   \(stats.sentences) S   \(stats.words) W")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.secondary)
+            Button { onShowStatistics?() } label: {
+                Text("\(stats.words.formatted()) words")
             }
             .buttonStyle(.plain)
-            .help("Show statistics (⇧⌘I)")
+            .foregroundColor(.graphite)
+            .help("\(stats.paragraphs) paragraphs, \(stats.sentences) sentences. Click for statistics (⇧⌘I).")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Color(NSColor.controlBackgroundColor))
+        .font(.system(size: 12))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.paper)
+        .overlay(alignment: .top) { Rectangle().fill(Color.rule).frame(height: 1) }
     }
 
-    private var modeLabel: String {
-        if isPreviewing { return "PREVIEW" }
-        switch mode {
-        case .command(let text):
-            return ":" + text
-        case .search(let query):
-            return "/" + query + (query.isEmpty ? "" : "  [\(searchMatchCount)]")
-        default:
-            switch pending {
-            case .op(let op): return "\(mode.displayName)  \(op.rawValue)…"
-            case .g: return "\(mode.displayName)  g…"
-            case .none: return mode.displayName
+    /// A short rule in the mode's colour (the same mark as in the margin), then its name.
+    private var modeMark: some View {
+        HStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(isPreviewing ? Color.graphite : mode.color)
+                .frame(width: 3, height: 13)
+            switch mode {
+            case .command(let text) where !isPreviewing:
+                Text(":" + text)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(.ink)
+            case .search(let query) where !isPreviewing:
+                Text("/" + query)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(.ink)
+                if !query.isEmpty {
+                    Text(searchMatchCount == 1 ? "1 match" : "\(searchMatchCount) matches")
+                        .foregroundColor(.graphite)
+                }
+            default:
+                Text(modeName)
+                    .fontWeight(.medium)
+                    .foregroundColor(.ink)
+            }
+        }
+    }
+
+    private var modeName: String {
+        if isPreviewing { return "Preview" }
+        switch pending {
+        case .op(let op): return "\(op.displayName)…"
+        case .g: return "g…"
+        case .none:
+            switch mode {
+            case .normal: return "Normal"
+            case .insert: return "Insert"
+            case .visual: return "Visual"
+            case .command: return "Command"
+            case .search: return "Search"
             }
         }
     }

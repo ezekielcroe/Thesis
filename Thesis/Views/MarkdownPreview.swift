@@ -28,9 +28,10 @@ struct MarkdownPreview: NSViewRepresentable {
         textView.isSelectable = true
         textView.isRichText = true
         textView.drawsBackground = true
-        textView.backgroundColor = .textBackgroundColor
-        textView.textContainerInset = NSSize(width: 48, height: 32)
-        textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor,
+        textView.backgroundColor = Theme.paper
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = Theme.paper
+        textView.linkTextAttributes = [.foregroundColor: Theme.bluePencil,
                                        .underlineStyle: NSUnderlineStyle.single.rawValue,
                                        .cursor: NSCursor.pointingHand]
         textView.onClose = onClose
@@ -63,6 +64,13 @@ final class PreviewTextView: NSTextView {
     var renderedTitle = ""
     var renderedMarkdown = ""
     private var pendingG = false
+
+    /// The same centred column as the editor.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let side = max(64, (newSize.width - Theme.measure) / 2)
+        if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 28) }
+    }
 
     override func keyDown(with event: NSEvent) {
         let key = event.charactersIgnoringModifiers ?? ""

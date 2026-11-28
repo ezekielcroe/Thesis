@@ -246,7 +246,7 @@ struct StatisticsSheet: View {
                             .frame(width: 44, alignment: .trailing)
                         GeometryReader { geo in
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.accentColor.opacity(bin.count == 0 ? 0 : 0.7))
+                                .fill(Color.bluePencil.opacity(bin.count == 0 ? 0 : 0.7))
                                 .frame(width: max(bin.count == 0 ? 0 : 2,
                                                   geo.size.width * CGFloat(bin.count) / CGFloat(peak)))
                         }
@@ -305,7 +305,7 @@ struct StatisticsSheet: View {
                             Text(item.word).font(.system(size: 12)).frame(width: 110, alignment: .leading).lineLimit(1)
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.purple.opacity(0.55))
+                                    .fill(Color.bluePencil.opacity(0.7))
                                     .frame(width: max(2, geo.size.width * CGFloat(item.count) / CGFloat(peak)))
                             }
                             .frame(height: 10)
@@ -413,12 +413,12 @@ struct BoxPlot: View {
                 }
                 .stroke(Color.secondary, lineWidth: 1)
                 Rectangle()
-                    .fill(Color.accentColor.opacity(0.25))
-                    .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 1))
+                    .fill(Color.bluePencil.opacity(0.25))
+                    .overlay(Rectangle().stroke(Color.bluePencil, lineWidth: 1))
                     .frame(width: max(1, x(d.q3) - x(d.q1)), height: geo.size.height)
                     .offset(x: x(d.q1))
                 Rectangle()
-                    .fill(Color.accentColor)
+                    .fill(Color.bluePencil)
                     .frame(width: 2, height: geo.size.height)
                     .offset(x: x(d.median) - 1)
                 Circle()

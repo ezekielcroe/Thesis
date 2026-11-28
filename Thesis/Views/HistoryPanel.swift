@@ -20,12 +20,13 @@ struct HistoryPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Evolution").font(.headline)
+                Text("Evolution").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(.graphite)
                 }
                 .buttonStyle(.borderless)
+                .help("Hide the Evolution panel (⌘E)")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -50,7 +51,8 @@ struct HistoryPanel: View {
                 }
             }
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Color.margin)
+        .overlay(alignment: .leading) { Rectangle().fill(Color.rule).frame(width: 1) }
     }
 
     // MARK: - History
@@ -106,11 +108,11 @@ struct HistoryPanel: View {
         let changed = document.content != (document.latestNamedSnapshot?.content ?? "")
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Circle().fill(changed ? Color.orange : Color.secondary).frame(width: 8, height: 8)
-                Text("Now").font(.system(size: 12, weight: .semibold))
+                Circle().fill(changed ? Color.bluePencil : Color.rule).frame(width: 8, height: 8)
+                Text("Now").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button("Review…", action: onReview)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .buttonStyle(.borderless)
                     .disabled(!changed)
                 Menu {
@@ -125,7 +127,7 @@ struct HistoryPanel: View {
                 .help("Export the evolution log as a document")
             }
             Text(workingSummary)
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(.secondary)
         }
         .padding(12)
@@ -157,14 +159,14 @@ struct HistoryPanel: View {
         let changes = document.changes(from: document.namedSnapshot(before: snapshot), to: snapshot)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Image(systemName: "flag.fill").font(.system(size: 9)).foregroundColor(.blue)
-                Text(snapshot.name ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Image(systemName: "flag.fill").font(.system(size: 10)).foregroundColor(.bluePencil)
+                Text(snapshot.name ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Spacer()
                 Text(snapshot.timestamp.formatted(date: .abbreviated, time: .shortened))
-                    .font(.system(size: 10)).foregroundColor(.secondary)
+                    .font(.system(size: 11)).foregroundColor(.secondary)
             }
             if !snapshot.note.isEmpty {
-                Text(snapshot.note).font(.system(size: 11)).foregroundColor(.secondary)
+                Text(snapshot.note).font(.system(size: 12)).foregroundColor(.secondary)
             }
             if !changes.isEmpty {
                 DisclosureGroup {
@@ -175,13 +177,14 @@ struct HistoryPanel: View {
                     }
                     .padding(.top, 4)
                 } label: {
-                    Text(summary(changes)).font(.system(size: 11))
+                    Text(summary(changes)).font(.system(size: 12))
                 }
             }
             Button("Restore") { onRestore(snapshot) }
-                .font(.system(size: 10))
+                .font(.system(size: 12))
                 .buttonStyle(.borderless)
-                .foregroundColor(.blue)
+                .foregroundColor(.bluePencil)
+                .help("Bring this version back (you can undo with u)")
         }
         .padding(12)
     }
@@ -192,17 +195,17 @@ struct HistoryPanel: View {
                 ForEach(run) { snapshot in
                     HStack {
                         Text(snapshot.timestamp.formatted(date: .abbreviated, time: .shortened))
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                         Spacer()
                         Button("Restore") { onRestore(snapshot) }
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .buttonStyle(.borderless)
                     }
                 }
             }
         } label: {
             Text(run.count == 1 ? "1 automatic snapshot" : "\(run.count) automatic snapshots")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(.secondary)
         }
         .padding(12)
@@ -226,26 +229,24 @@ struct HistoryPanel: View {
         ForEach(document.darlings.reversed()) { darling in
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Image(systemName: "scissors").font(.system(size: 10)).foregroundColor(.red)
+                    Image(systemName: "scissors").font(.system(size: 11)).foregroundColor(.redPencil)
                     Text(darling.cutAt.formatted(.relative(presentation: .named)))
-                        .font(.system(size: 10)).foregroundColor(.secondary)
+                        .font(.system(size: 11)).foregroundColor(.secondary)
                     if darling.isPending {
-                        Text("just cut")
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundColor(.orange)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.12)).cornerRadius(3)
+                        Text("Just cut")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.redPencil)
                             .help("Kept at the next snapshot, unless the text is back in the document by then")
                     }
                     Spacer()
                 }
-                Text(darling.text).font(.system(size: 12)).textSelection(.enabled)
+                Text(darling.text).font(.prose(14)).foregroundColor(.ink).lineSpacing(2).textSelection(.enabled)
                 if let replacement = darling.replacedBy {
                     Text("Became: \(replacement)")
-                        .font(.system(size: 11)).foregroundColor(.secondary).lineLimit(3)
+                        .font(.system(size: 12)).foregroundColor(.secondary).lineLimit(3)
                 }
                 if let reason = document.reason(for: darling.fingerprint) {
-                    Text("Why: \(reason)").font(.system(size: 11).italic()).foregroundColor(.secondary)
+                    Text("Why: \(reason)").font(.system(size: 12).italic()).foregroundColor(.secondary)
                 }
                 HStack(spacing: 10) {
                     Button("Put in register") { onPutInRegister(darling.text) }
@@ -254,9 +255,9 @@ struct HistoryPanel: View {
                         NSPasteboard.general.setString(darling.text, forType: .string)
                     }
                 }
-                .font(.system(size: 10))
+                .font(.system(size: 12))
                 .buttonStyle(.borderless)
-                .foregroundColor(.blue)
+                .foregroundColor(.bluePencil)
             }
             .padding(12)
             Divider().padding(.horizontal, 12)
@@ -274,7 +275,7 @@ struct HistoryPanel: View {
         ForEach(open) { noteCard($0) }
         if !resolved.isEmpty {
             Text("Resolved")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -286,8 +287,8 @@ struct HistoryPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Label(note.category.displayName, systemImage: note.category.icon)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(note.resolved ? .secondary : .purple)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(note.resolved ? .secondary : .bluePencil)
                 Spacer()
                 if !note.isDetached {
                     Button { onJump(note.range) } label: { Image(systemName: "location") }
@@ -296,15 +297,15 @@ struct HistoryPanel: View {
                 }
             }
             Text(note.isDetached ? "(text removed) “\(note.anchorText)”" : "“\(note.anchorText)”")
-                .font(.system(size: 11))
+                .font(.prose(13).italic())
                 .foregroundColor(.secondary)
                 .lineLimit(2)
-            Text(note.text).font(.system(size: 12)).opacity(note.resolved ? 0.5 : 1)
+            Text(note.text).font(.system(size: 13)).foregroundColor(.ink).opacity(note.resolved ? 0.5 : 1)
             HStack(spacing: 10) {
                 Button(note.resolved ? "Reopen" : "Resolve") { document.setResolved(note.id, !note.resolved) }
-                Button("Delete") { document.deleteNote(note.id) }.foregroundColor(.red)
+                Button("Delete") { document.deleteNote(note.id) }.foregroundColor(.redPencil)
             }
-            .font(.system(size: 10))
+            .font(.system(size: 11))
             .buttonStyle(.borderless)
         }
         .padding(12)
@@ -313,7 +314,7 @@ struct HistoryPanel: View {
     private func emptyState(_ title: String, _ subtitle: String) -> some View {
         VStack(spacing: 6) {
             Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
-            Text(subtitle).font(.system(size: 11)).foregroundColor(.secondary).multilineTextAlignment(.center)
+            Text(subtitle).font(.system(size: 12)).foregroundColor(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(24)

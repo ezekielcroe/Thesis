@@ -6,11 +6,9 @@ import SwiftUI
 extension ChangeKind {
     var color: Color {
         switch self {
-        case .added: return .green
-        case .cut: return .red
-        case .reworded: return .blue
-        case .rewritten: return .orange
-        case .moved: return .purple
+        case .added, .reworded: return .bluePencil
+        case .cut, .rewritten: return .redPencil
+        case .moved: return .graphite
         }
     }
 }
@@ -22,16 +20,18 @@ struct ChangeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(change.kind.displayName, systemImage: change.kind.icon)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(change.kind.color)
             content(for: change)
-                .font(.system(size: 12))
+                .font(.prose(14))
+                .foregroundColor(.ink)
+                .lineSpacing(2)
                 .lineLimit(8)
                 .textSelection(.enabled)
             if let reason = reason, !reason.isEmpty {
                 Text("Why: \(reason)")
-                    .font(.system(size: 11).italic())
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 12).italic())
+                    .foregroundColor(.graphite)
             }
         }
     }
@@ -41,13 +41,13 @@ struct ChangeRow: View {
         case .added:
             return Text(change.after ?? "")
         case .cut:
-            return Text(change.before ?? "").strikethrough(color: .red).foregroundColor(.secondary)
+            return Text(change.before ?? "").strikethrough(color: .redPencil).foregroundColor(.graphite)
         case .moved:
             return Text(change.after ?? "")
         case .reworded:
             return inlineDiff(change.wordDiff)
         case .rewritten:
-            return Text(change.before ?? "").strikethrough(color: .red).foregroundColor(.secondary)
+            return Text(change.before ?? "").strikethrough(color: .redPencil).foregroundColor(.graphite)
                 + Text("\n")
                 + Text(change.after ?? "")
         }
@@ -57,8 +57,8 @@ struct ChangeRow: View {
         parts.reduce(Text("")) { result, part in
             switch part.kind {
             case .same: return result + Text(part.text)
-            case .removed: return result + Text(part.text).strikethrough(color: .red).foregroundColor(.red)
-            case .added: return result + Text(part.text).foregroundColor(.green)
+            case .removed: return result + Text(part.text).strikethrough(color: .redPencil).foregroundColor(.redPencil)
+            case .added: return result + Text(part.text).foregroundColor(.bluePencil)
             }
         }
     }

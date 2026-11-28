@@ -17,11 +17,11 @@ enum MarkdownRenderer {
         var baseSize: CGFloat
 
         /// Follows light/dark mode.
-        static let screen = Style(textColor: .textColor,
-                                  secondaryColor: .secondaryLabelColor,
-                                  accentColor: .linkColor,
-                                  codeBackground: NSColor.quaternaryLabelColor.withAlphaComponent(0.25),
-                                  baseSize: 16)
+        static let screen = Style(textColor: Theme.ink,
+                                  secondaryColor: Theme.graphite,
+                                  accentColor: Theme.bluePencil,
+                                  codeBackground: Theme.margin,
+                                  baseSize: Theme.proseSize)
 
         /// Black on white whatever the app's appearance, sized for paper.
         static let print = Style(textColor: .black,
@@ -207,7 +207,7 @@ enum MarkdownRenderer {
     private static func paragraphStyle(for block: BlockInfo, style: Style) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         let base = style.baseSize
-        p.lineSpacing = base * 0.25
+        p.lineSpacing = base * 0.35
         p.paragraphSpacing = block.isCodeBlock ? base * 0.2 : base * 0.6
         if block.headerLevel != nil {
             p.paragraphSpacingBefore = base * 0.6
@@ -236,7 +236,6 @@ enum MarkdownRenderer {
     }
 
     static func serif(size: CGFloat, bold: Bool) -> NSFont {
-        let base = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-        return base.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+        Theme.prose(size, bold: bold)
     }
 }

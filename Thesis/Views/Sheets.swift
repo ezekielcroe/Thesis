@@ -17,12 +17,13 @@ struct NoteSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add note").font(.headline)
             Text("“\(String(anchorText.prefix(160)))\(anchorText.count > 160 ? "…" : "")”")
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-                .padding(8)
+                .font(.prose(14).italic())
+                .foregroundColor(.ink)
+                .padding(.leading, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.purple.opacity(0.06))
-                .cornerRadius(6)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.bluePencil).frame(width: 3)
+                }
             Picker("", selection: $category) {
                 ForEach(NoteCategory.allCases) { Label($0.displayName, systemImage: $0.icon).tag($0) }
             }
@@ -128,13 +129,14 @@ struct HelpSheet: View {
                     ForEach(sections, id: \.title) { section in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(section.title)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.blue)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.primary)
                             Divider()
                             ForEach(section.items, id: \.0) { item in
                                 HStack(alignment: .top, spacing: 12) {
                                     Text(item.0)
-                                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(.bluePencil)
                                         .frame(width: 190, alignment: .trailing)
                                     Text(item.1).font(.system(size: 12)).foregroundColor(.secondary)
                                 }

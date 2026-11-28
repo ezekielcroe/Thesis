@@ -31,6 +31,7 @@ struct ThesisApp: App {
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
         .windowStyle(.titleBar)
+        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Document") { documentManager.createNewDocument() }
