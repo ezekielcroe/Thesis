@@ -119,6 +119,23 @@ final class EditorEngineTests: XCTestCase {
         XCTAssertEqual(buffer.bufferText, "First part,")
     }
 
+    func testDeleteToEndOfSentenceKeepsSingleSpacingAndRepeats() {
+        load("One two three. Four five six. Seven.", cursor: 4)
+        press("D")
+        XCTAssertEqual(buffer.bufferText, "One Four five six. Seven.")
+        press(".")
+        XCTAssertEqual(buffer.bufferText, "One Seven.", "the cursor now starts the next sentence, which goes too")
+
+        load("One tw three.", cursor: 6)
+        press("D")
+        XCTAssertEqual(buffer.bufferText, "One tw", "mid-word, nothing extra is taken")
+
+        load("One two three. Four.", cursor: 4)
+        press("C")
+        XCTAssertEqual(buffer.bufferText, "One  Four.", "C keeps the space to type into")
+        XCTAssertEqual(engine.mode, .insert)
+    }
+
     func testChangeSentenceAndRepeat() {
         load("One. Two. Three.", cursor: 5)
         press("cs")

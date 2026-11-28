@@ -120,6 +120,7 @@ final class EditorEngine: ObservableObject {
     private enum Repeatable {
         case operate(Operator, UnitKind, insertedText: String?)
         case deleteCharacter
+        case deleteToEndOfSentence
     }
     private var lastRepeatable: Repeatable?
     private var changeStart: Int?             // where typing began after `c`, so `.` can replay it
@@ -394,8 +395,26 @@ final class EditorEngine: ObservableObject {
         guard let rest = units.restOfSentence(from: cursor) else { return }
         register = Register(text: substring(rest), kind: .clause)
         document.recordCut(substring(rest))
-        replace(rest, with: "", cursorAfter: rest.location)
-        if thenInsert { enterInsert(at: rest.location) }
+        if thenInsert {
+            replace(rest, with: "", cursorAfter: rest.location)
+            enterInsert(at: rest.location)
+            return
+        }
+        // When the cut starts after a space (or at the start of a line), take the spaces
+        // after it too, so "One two. Three." with D on "two" leaves "One Three.", not
+        // "One  Three.". Mid-word ("tw|o") the following space is what keeps words apart.
+        let ns = text as NSString
+        var removal = rest
+        let startsAfterSpace = rest.location == 0
+            || CharacterSet.whitespacesAndNewlines.contains(Unicode.Scalar(ns.character(at: rest.location - 1)) ?? " ")
+        if startsAfterSpace {
+            var end = NSMaxRange(rest)
+            while end < ns.length, let scalar = Unicode.Scalar(ns.character(at: end)),
+                  CharacterSet.whitespaces.contains(scalar) { end += 1 }
+            removal.length = end - rest.location
+        }
+        replace(removal, with: "", cursorAfter: removal.location)
+        lastRepeatable = .deleteToEndOfSentence
     }
 
     private func deleteCharacter() {
@@ -438,6 +457,8 @@ final class EditorEngine: ObservableObject {
             operate(op, on: kind, insertedText: inserted)
         case .deleteCharacter?:
             deleteCharacter()
+        case .deleteToEndOfSentence?:
+            deleteToEndOfSentence(thenInsert: false)
         case nil:
             break
         }
