@@ -132,9 +132,10 @@ struct StatisticsSheet: View {
     private func copy(_ content: StatisticsTable.Content, note: String) {
         guard let table = table(content) else { return }
         Exporter.copy(table)
-        withAnimation { copiedNote = "Copied \(note). Paste into Excel, Numbers, Word or Pages." }
+        // A 150 ms opacity fade: within the motion tokens, and fine under Reduce Motion.
+        withAnimation(.easeOut(duration: 0.15)) { copiedNote = "Copied \(note). Paste into Excel, Numbers, Word or Pages." }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { copiedNote = nil }
+            withAnimation(.easeIn(duration: 0.15)) { copiedNote = nil }
         }
     }
 
