@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class DocumentExportTests: XCTestCase {
 
     private func sampleDocument() -> Document {
@@ -36,7 +37,7 @@ final class DocumentExportTests: XCTestCase {
 
     func testArchiveRoundTripKeepsEverything() throws {
         let doc = sampleDocument()
-        let restored = try DocumentExport.documents(fromArchive: DocumentExport.archiveData([doc]))
+        let restored = try DocumentExport.library(fromArchive: DocumentExport.archiveData([doc])).documents
         XCTAssertEqual(restored.count, 1)
         let copy = try XCTUnwrap(restored.first)
         XCTAssertEqual(copy.id, doc.id)
@@ -50,14 +51,17 @@ final class DocumentExportTests: XCTestCase {
     }
 
     func testImportAcceptsTheAppsOwnLibraryFile() throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let library = try encoder.encode([sampleDocument(), Document(title: "Second")])
-        XCTAssertEqual(try DocumentExport.documents(fromArchive: library).map(\.title), ["On Rivers", "Second"])
+        // documents.json is written in the archive format, with the shelves and projects.
+        let library = try DocumentExport.archiveData([sampleDocument(), Document(title: "Second")], groups: [])
+        XCTAssertEqual(try DocumentExport.library(fromArchive: library).documents.map(\.title), ["On Rivers", "Second"])
     }
 
     func testImportRejectsOtherFiles() {
-        XCTAssertThrowsError(try DocumentExport.documents(fromArchive: Data("{\"hello\": 1}".utf8)))
+        XCTAssertThrowsError(try DocumentExport.library(fromArchive: Data("{\"hello\": 1}".utf8)))
+        // A bare list of documents (the pre-archive save format) is no longer read.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        XCTAssertThrowsError(try DocumentExport.library(fromArchive: encoder.encode([sampleDocument()])))
     }
 
     func testNewIdentityForKeepBoth() {

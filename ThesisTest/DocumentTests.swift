@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class NoteAnchorTests: XCTestCase {
     private let span = NSRange(location: 10, length: 5)   // [10, 15)
 
@@ -31,6 +32,7 @@ final class NoteAnchorTests: XCTestCase {
     }
 }
 
+@MainActor
 final class DocumentTests: XCTestCase {
 
     func testAutomaticSnapshotSkipsUnchangedText() {
@@ -87,40 +89,5 @@ final class DocumentTests: XCTestCase {
         doc.content = restored
         doc.applyEdit(location: 0, removed: 9, inserted: restored.utf16Length, newText: restored)
         XCTAssertEqual(doc.notes[0].range, NSRange(location: 11, length: 4))
-    }
-
-    /// Files written by the previous version (branches, drafts, annotations) still open.
-    func testLoadsPreviousVersionFormat() throws {
-        let json = """
-        {"id":"8C1B6B8E-6B1E-4C3B-9C2F-1D2E3F4A5B6C","title":"Old","currentContent":"Alpha. Beta.",
-         "drafts":[{"id":"1C1B6B8E-6B1E-4C3B-9C2F-1D2E3F4A5B6C","name":"First","content":"Alpha. Gamma.",
-                    "timestamp":"2026-01-01T10:00:00Z","comment":"Initial capture","branchName":"main",
-                    "isFirstDraft":true,"changes":[]},
-                   {"id":"2C1B6B8E-6B1E-4C3B-9C2F-1D2E3F4A5B6C","name":"Second","content":"Alpha.",
-                    "timestamp":"2026-01-02T10:00:00Z","comment":"","branchName":"main",
-                    "isFirstDraft":false,"changes":[]}],
-         "branches":[],"activeBranchName":"main","workingDraft":null,"lastModified":"2026-01-02T10:00:00Z",
-         "annotations":[{"id":"3C1B6B8E-6B1E-4C3B-9C2F-1D2E3F4A5B6C","text":"check","anchorText":"Beta.",
-                         "anchorPosition":7,"category":"fix","resolved":false,
-                         "createdAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-01T10:00:00Z"}],
-         "sessionChanges":[]}
-        """
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let doc = try decoder.decode(Document.self, from: Data(json.utf8))
-        XCTAssertEqual(doc.content, "Alpha. Beta.")
-        XCTAssertEqual(doc.snapshots.map(\.name), ["First", "Second"])
-        XCTAssertEqual(doc.snapshots.first?.note, "Initial capture")
-        XCTAssertEqual(doc.darlings.map(\.text), ["Gamma."], "darlings are rebuilt from the old drafts")
-        XCTAssertEqual(doc.notes.first?.category, .todo)
-        XCTAssertEqual(doc.notes.first?.range, NSRange(location: 7, length: 5))
-
-        // And it round-trips in the new format.
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let again = try decoder.decode(Document.self, from: try encoder.encode(doc))
-        XCTAssertEqual(again.content, doc.content)
-        XCTAssertEqual(again.snapshots, doc.snapshots)
-        XCTAssertEqual(again.notes.first?.range, NSRange(location: 7, length: 5))
     }
 }

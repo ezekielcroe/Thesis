@@ -8,8 +8,7 @@ import Foundation
 
 enum DocumentImport {
 
-    /// Plain-text formats read as they are. Markdown files may start with "# Title".
-    static let plainTextExtensions: Set<String> = ["txt", "text", "md", "markdown", "mdown", "mkd"]
+    /// Markdown files may start with "# Title", which becomes the document's title.
     static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
     /// Formats macOS can read as rich text, converted to Markdown on import.
     static let richTextExtensions: Set<String> = ["docx", "doc", "rtf", "rtfd", "odt", "html", "htm"]

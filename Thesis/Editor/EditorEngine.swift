@@ -669,7 +669,7 @@ final class EditorEngine: ObservableObject {
                 } else {
                     message = "Usage: :export log [md | pdf | docx]"
                 }
-            } else if let format = words.first.flatMap(ExportFormat.init(command:)) {
+            } else if let format = words.first.flatMap({ ExportFormat(command: $0) }) {
                 exportRequest = .document(format)
             } else {
                 message = "Usage: :export txt | md | pdf | docx | archive, or :export log [md | pdf | docx]"

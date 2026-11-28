@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class DeliberateCutTests: XCTestCase {
 
     private func document(_ text: String) -> Document {
@@ -81,6 +82,7 @@ final class DeliberateCutTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LibraryTests: XCTestCase {
 
     private var shelf: LibraryGroup!

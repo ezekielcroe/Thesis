@@ -25,14 +25,10 @@ enum NoteCategory: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Maps the six categories of earlier versions onto the current three.
+    /// An unknown category reads as a plain note rather than failing the whole library.
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
-        switch raw {
-        case "question", "research": self = .question
-        case "todo", "fix": self = .todo
-        default: self = .note
-        }
+        self = NoteCategory(rawValue: raw) ?? .note
     }
 }
 
@@ -48,9 +44,6 @@ struct Note: Identifiable, Codable, Equatable {
     let anchorText: String
     let createdAt: Date
     var updatedAt: Date
-    /// Set when decoded from an older format, whose positions need re-finding. Not saved.
-    var needsReanchor = false
-
     var range: NSRange {
         get { NSRange(location: location, length: length) }
         set { location = newValue.location; length = newValue.length }
@@ -73,7 +66,6 @@ struct Note: Identifiable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, text, category, resolved, location, length, anchorText, createdAt, updatedAt
-        case anchorPosition   // earlier versions
     }
 
     init(from decoder: Decoder) throws {
@@ -85,14 +77,8 @@ struct Note: Identifiable, Codable, Equatable {
         anchorText = try c.decodeIfPresent(String.self, forKey: .anchorText) ?? ""
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
-        if let storedLocation = try c.decodeIfPresent(Int.self, forKey: .location) {
-            location = storedLocation
-            length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
-        } else {
-            location = try c.decodeIfPresent(Int.self, forKey: .anchorPosition) ?? 0
-            length = anchorText.utf16Length
-            needsReanchor = true
-        }
+        location = try c.decodeIfPresent(Int.self, forKey: .location) ?? 0
+        length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {

@@ -47,6 +47,7 @@ final class TestBuffer: TextBuffer {
     func setHighlight(_ range: NSRange?) { highlight = range }
 }
 
+@MainActor
 final class EditorEngineTests: XCTestCase {
     private var buffer: TestBuffer!
     private var engine: EditorEngine!

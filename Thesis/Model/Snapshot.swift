@@ -26,8 +26,7 @@ struct Snapshot: Identifiable, Codable, Equatable {
         self.note = note
     }
 
-    // Also reads the `Draft` records saved by earlier versions (they had `comment`).
-    private enum CodingKeys: String, CodingKey { case id, content, timestamp, name, note, comment }
+    private enum CodingKeys: String, CodingKey { case id, content, timestamp, name, note }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -35,8 +34,7 @@ struct Snapshot: Identifiable, Codable, Equatable {
         content = try c.decode(String.self, forKey: .content)
         timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
         name = try c.decodeIfPresent(String.self, forKey: .name)
-        note = try c.decodeIfPresent(String.self, forKey: .note)
-            ?? c.decodeIfPresent(String.self, forKey: .comment) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 
     func encode(to encoder: Encoder) throws {

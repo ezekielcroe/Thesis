@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class DistributionTests: XCTestCase {
 
     func testQuartilesInterpolate() throws {
@@ -31,6 +32,7 @@ final class DistributionTests: XCTestCase {
     }
 }
 
+@MainActor
 final class ProseStatisticsTests: XCTestCase {
 
     func testCountsAndLengths() throws {

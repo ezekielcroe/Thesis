@@ -188,14 +188,6 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         }
     }
 
-    private func rebuildDarlingsFromHistory() {
-        darlings = []
-        guard snapshots.count > 1 else { return }
-        for i in 1..<snapshots.count {
-            collectDarlings(from: snapshots[i - 1].content, to: snapshots[i].content, at: snapshots[i].timestamp)
-        }
-    }
-
     // MARK: - Reasons
 
     func reason(for fingerprint: String) -> String? { reasons[fingerprint] }
@@ -268,16 +260,12 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
         if updated != notes { notes = updated }
     }
 
-    private func reanchorLegacyNotes() {
-        let ns = content as NSString
-        for i in notes.indices {
-            if notes[i].needsReanchor {
-                notes[i].range = NoteAnchor.find(notes[i].anchorText, in: ns, near: notes[i].location)
-                    ?? NSRange(location: min(notes[i].location, ns.length), length: 0)
-                notes[i].needsReanchor = false
-            } else if NSMaxRange(notes[i].range) > ns.length {
-                notes[i].range = NSRange(location: min(notes[i].location, ns.length), length: 0)
-            }
+    /// A note pointing past the end of the text (a hand-edited or damaged file) is
+    /// detached rather than left pointing nowhere.
+    private func detachOutOfRangeNotes() {
+        let length = content.utf16Length
+        for i in notes.indices where NSMaxRange(notes[i].range) > length {
+            notes[i].range = NSRange(location: min(notes[i].location, length), length: 0)
         }
     }
 
@@ -285,28 +273,21 @@ final class Document: ObservableObject, Identifiable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, content, snapshots, darlings, notes, reasons, lastModified, groupID
-        case currentContent, drafts, annotations   // earlier versions
     }
 
     required init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Untitled"
-        content = try c.decodeIfPresent(String.self, forKey: .content)
-            ?? c.decodeIfPresent(String.self, forKey: .currentContent) ?? ""
-        // Earlier versions kept drafts on several branches; they become one timeline.
-        let storedSnapshots = try c.decodeIfPresent([Snapshot].self, forKey: .snapshots)
-            ?? c.decodeIfPresent([Snapshot].self, forKey: .drafts) ?? []
+        content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
+        let storedSnapshots = try c.decodeIfPresent([Snapshot].self, forKey: .snapshots) ?? []
         snapshots = storedSnapshots.sorted { $0.timestamp < $1.timestamp }
-        notes = try c.decodeIfPresent([Note].self, forKey: .notes)
-            ?? c.decodeIfPresent([Note].self, forKey: .annotations) ?? []
+        notes = try c.decodeIfPresent([Note].self, forKey: .notes) ?? []
         reasons = try c.decodeIfPresent([String: String].self, forKey: .reasons) ?? [:]
         lastModified = try c.decodeIfPresent(Date.self, forKey: .lastModified) ?? Date()
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
-        let storedDarlings = try c.decodeIfPresent([Darling].self, forKey: .darlings)
-        darlings = storedDarlings ?? []
-        if storedDarlings == nil { rebuildDarlingsFromHistory() }
-        reanchorLegacyNotes()
+        darlings = try c.decodeIfPresent([Darling].self, forKey: .darlings) ?? []
+        detachOutOfRangeNotes()
     }
 
     func encode(to encoder: Encoder) throws {

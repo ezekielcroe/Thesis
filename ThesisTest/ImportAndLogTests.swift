@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class DocumentImportTests: XCTestCase {
 
     func testHardWrappedParagraphsAreJoined() {
@@ -83,6 +84,7 @@ final class DocumentImportTests: XCTestCase {
     }
 }
 
+@MainActor
 final class EvolutionReportTests: XCTestCase {
 
     private func sampleDocument() -> Document {

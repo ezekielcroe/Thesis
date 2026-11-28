@@ -293,7 +293,6 @@ final class DocumentManager: ObservableObject {
         guard FileManager.default.fileExists(atPath: saveURL.path) else { return }
         do {
             let data = try Data(contentsOf: saveURL)
-            // Reads the current format, and the plain list of documents earlier versions saved.
             let library = try DocumentExport.library(fromArchive: data)
             documents = library.documents
             groups = library.groups

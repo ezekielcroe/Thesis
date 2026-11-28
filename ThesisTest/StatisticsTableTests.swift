@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class StatisticsTableTests: XCTestCase {
 
     private let text = "One two three. Four five.\nSix seven eight nine."

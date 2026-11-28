@@ -84,7 +84,7 @@ final class DocumentManagerTests: XCTestCase {
         let archive = try DocumentExport.archiveData([original])
 
         func archivedCopy() throws -> Document {
-            let copy = try DocumentExport.documents(fromArchive: archive)[0]
+            let copy = try DocumentExport.library(fromArchive: archive).documents[0]
             copy.content = "Archived text."
             return copy
         }
@@ -140,6 +140,7 @@ final class DocumentManagerTests: XCTestCase {
 }
 
 /// Automatic snapshots beyond the most recent 50 are thinned to one per day.
+@MainActor
 final class SnapshotPruningTests: XCTestCase {
 
     private func decodeDocument(snapshots: [(Date, String?)], content: String) throws -> Document {

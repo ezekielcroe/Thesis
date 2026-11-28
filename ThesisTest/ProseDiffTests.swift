@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class ProseDiffTests: XCTestCase {
 
     func testIdenticalTextHasNoChanges() {

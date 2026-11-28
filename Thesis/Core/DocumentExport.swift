@@ -105,25 +105,14 @@ enum DocumentExport {
                                           documents: documents, groups: groups))
     }
 
-    /// Reads a .thesis archive. Also accepts the app's own `documents.json` and a single
-    /// encoded document, so any copy of your data can be brought back in.
-    static func documents(fromArchive data: Data) throws -> [Document] {
-        try library(fromArchive: data).documents
-    }
-
-    /// As `documents(fromArchive:)`, with the archive's shelves and projects, if it has any.
+    /// Reads a .thesis archive, or the app's own `documents.json` (the same format), with
+    /// the shelves and projects it holds, if any.
     static func library(fromArchive data: Data) throws -> (documents: [Document], groups: [LibraryGroup]) {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let archive = try? decoder.decode(Archive.self, from: data), archive.format == archiveFormat {
-            return (archive.documents, archive.groups ?? [])
+        guard let archive = try? decoder.decode(Archive.self, from: data), archive.format == archiveFormat else {
+            throw ArchiveError.unrecognized
         }
-        if let library = try? decoder.decode([Document].self, from: data) {
-            return (library, [])
-        }
-        if let single = try? decoder.decode(Document.self, from: data) {
-            return ([single], [])
-        }
-        throw ArchiveError.unrecognized
+        return (archive.documents, archive.groups ?? [])
     }
 }

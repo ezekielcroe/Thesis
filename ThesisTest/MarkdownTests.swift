@@ -1,6 +1,7 @@
 import XCTest
 @testable import Thesis
 
+@MainActor
 final class MarkdownSourceTests: XCTestCase {
 
     func testLineKinds() {
@@ -36,6 +37,7 @@ final class MarkdownSourceTests: XCTestCase {
 
 /// Checks the renderer's reading of Foundation's Markdown parser: the visible text,
 /// with markers removed and block separators in the right places.
+@MainActor
 final class MarkdownRendererTests: XCTestCase {
 
     private func rendered(_ markdown: String) -> NSAttributedString {
