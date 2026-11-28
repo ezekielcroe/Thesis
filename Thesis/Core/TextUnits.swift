@@ -7,24 +7,27 @@
 import Foundation
 import NaturalLanguage
 
+// The text-analysis types below are plain values with no UI state, marked `nonisolated`
+// so the change summary can be worked out off the main thread (see HistoryPanel).
+
 extension String {
     /// Length in UTF-16 code units — the unit NSRange, NSString and NSTextView use.
-    var utf16Length: Int { (self as NSString).length }
+    nonisolated var utf16Length: Int { (self as NSString).length }
 }
 
-enum UnitKind: String, Codable, CaseIterable {
+nonisolated enum UnitKind: String, Codable, CaseIterable {
     case word, clause, sentence, paragraph
 }
 
 /// A unit of text. `range` covers the unit itself, without surrounding whitespace.
-struct TextUnit: Equatable {
+nonisolated struct TextUnit: Equatable {
     let range: NSRange
     let text: String
     var location: Int { range.location }
     var end: Int { NSMaxRange(range) }
 }
 
-struct TextStats: Equatable {
+nonisolated struct TextStats: Equatable {
     var words = 0
     var sentences = 0
     var paragraphs = 0
@@ -39,7 +42,7 @@ struct TextStats: Equatable {
 /// - sentence:  NLTokenizer sentences, never crossing a paragraph boundary.
 /// - clause:    a sentence split after , ; : (when followed by a space) and after — or –.
 /// - word:      NLTokenizer words (whitespace and punctuation excluded).
-final class TextUnits {
+nonisolated final class TextUnits {
     let text: String
     private let ns: NSString
 

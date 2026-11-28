@@ -14,6 +14,9 @@ struct HistoryPanel: View {
     let onExportLog: (EvolutionLogFormat) -> Void
     let onClose: () -> Void
 
+    /// Changes since the last named snapshot, for the "Now" card; nil until first worked out.
+    @State private var workingChanges: [ProseChange]?
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -96,17 +99,20 @@ struct HistoryPanel: View {
         }
     }
 
+    /// Comparing a long document with its last named snapshot takes a noticeable fraction
+    /// of a second, too slow to redo on every keystroke. The card is updated after a short
+    /// pause in typing, with the comparison done off the main thread.
     private var workingCard: some View {
-        let changes = document.changesSinceLastNamedSnapshot()
+        let changed = document.content != (document.latestNamedSnapshot?.content ?? "")
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Circle().fill(changes.isEmpty ? Color.secondary : Color.orange).frame(width: 8, height: 8)
+                Circle().fill(changed ? Color.orange : Color.secondary).frame(width: 8, height: 8)
                 Text("Now").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button("Review…", action: onReview)
                     .font(.system(size: 11))
                     .buttonStyle(.borderless)
-                    .disabled(changes.isEmpty)
+                    .disabled(!changed)
                 Menu {
                     ForEach(EvolutionLogFormat.allCases) { format in
                         Button(format.menuTitle) { onExportLog(format) }
@@ -118,13 +124,33 @@ struct HistoryPanel: View {
                 .fixedSize()
                 .help("Export the evolution log as a document")
             }
-            Text(changes.isEmpty
-                 ? "No changes since the last named snapshot."
-                 : "\(summary(changes)) since \(document.latestNamedSnapshot?.name.map { "“\($0)”" } ?? "you started")")
+            Text(workingSummary)
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
         }
         .padding(12)
+        .task(id: WorkingKey(content: document.content, base: document.latestNamedSnapshot?.id)) {
+            if workingChanges != nil {
+                try? await Task.sleep(for: .milliseconds(600))   // wait for a pause in typing
+            }
+            let old = document.latestNamedSnapshot?.content ?? "", new = document.content
+            let changes = await Task.detached(priority: .utility) {
+                ProseDiff.changes(from: old, to: new)
+            }.value
+            if !Task.isCancelled { workingChanges = changes }
+        }
+    }
+
+    private struct WorkingKey: Equatable {
+        let content: String
+        let base: UUID?
+    }
+
+    private var workingSummary: String {
+        guard let changes = workingChanges else { return "Comparing with the last named snapshot…" }
+        if changes.isEmpty { return "No changes since the last named snapshot." }
+        let since = document.latestNamedSnapshot?.name.map { "“\($0)”" } ?? "you started"
+        return "\(summary(changes)) since \(since)"
     }
 
     private func namedCard(_ snapshot: Snapshot) -> some View {

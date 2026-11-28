@@ -8,7 +8,7 @@
 import Foundation
 import CryptoKit
 
-enum ChangeKind: String, Codable, CaseIterable {
+nonisolated enum ChangeKind: String, Codable, CaseIterable {
     case added       // new sentence(s) with no counterpart in the old text
     case cut         // sentence(s) removed with no counterpart in the new text
     case reworded    // same sentence, wording adjusted (high word overlap)
@@ -28,13 +28,13 @@ enum ChangeKind: String, Codable, CaseIterable {
     }
 }
 
-struct WordDiffPart: Equatable {
+nonisolated struct WordDiffPart: Equatable {
     enum Kind: Equatable { case same, added, removed }
     let kind: Kind
     let text: String
 }
 
-struct ProseChange: Equatable {
+nonisolated struct ProseChange: Equatable, Sendable {
     let kind: ChangeKind
     /// Text in the old version (nil for additions).
     let before: String?
@@ -53,7 +53,7 @@ struct ProseChange: Equatable {
     var lostText: String? { (kind == .cut || kind == .rewritten) ? before : nil }
 }
 
-enum ProseDiff {
+nonisolated enum ProseDiff {
     /// Below this word overlap, two sentences in the same gap aren't considered related.
     static let pairingThreshold = 0.3
     /// At or above this overlap a related pair counts as reworded, below it as rewritten.
@@ -186,7 +186,26 @@ enum ProseDiff {
 
     /// Collapses whitespace so re-spacing a sentence isn't reported as a change.
     static func normalize(_ s: String) -> String {
-        s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        // Most sentences are already single-spaced with no padding: return them as they
+        // are rather than splitting and re-joining (a large share of a diff's time).
+        if isNormalized(s) { return s }
+        return s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// No whitespace other than single spaces between non-space characters.
+    private static func isNormalized(_ s: String) -> Bool {
+        var previousWasSpace = true          // so a leading space fails
+        for scalar in s.unicodeScalars {
+            if scalar == " " {
+                if previousWasSpace { return false }
+                previousWasSpace = true
+            } else if scalar.properties.isWhitespace || scalar == "\u{85}" || scalar == "\u{2028}" || scalar == "\u{2029}" {
+                return false
+            } else {
+                previousWasSpace = false
+            }
+        }
+        return !previousWasSpace || s.isEmpty  // a trailing space fails
     }
 
     /// Word overlap in 0...1 (Dice coefficient over the longest common word sequence).

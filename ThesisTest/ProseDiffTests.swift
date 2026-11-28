@@ -12,6 +12,16 @@ final class ProseDiffTests: XCTestCase {
         XCTAssertTrue(ProseDiff.changes(from: "The cat sat.  The dog ran.", to: "The cat sat. The dog ran.").isEmpty)
     }
 
+    func testNormalizeCollapsesEveryKindOfWhitespace() {
+        let reference: (String) -> String = { $0.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+        let samples = ["", " ", "One.", "One two three.", " leading", "trailing ", "double  space",
+                       "tab\there", "line\nbreak", "crlf\r\nend", "nbsp\u{00A0}here", "thin\u{2009}space",
+                       "para\u{2029}sep", "emoji 👩‍💻 ok", "café au lait", "  ", "a b\u{3000}c"]
+        for sample in samples {
+            XCTAssertEqual(ProseDiff.normalize(sample), reference(sample), "for \(sample.debugDescription)")
+        }
+    }
+
     func testAddedSentence() {
         let changes = ProseDiff.changes(from: "The cat sat.", to: "The cat sat. The dog ran.")
         XCTAssertEqual(changes.map(\.kind), [.added])
