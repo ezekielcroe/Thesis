@@ -11,6 +11,38 @@ import SwiftUI
 
 enum Theme {
 
+    // MARK: - Appearance
+
+    /// Settings ▸ Appearance: follow the Mac, or always light or dark.
+    enum Appearance: String, CaseIterable, Identifiable {
+        case system, light, dark
+
+        static let key = "appearance"
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .system: return "Match the Mac"
+            case .light: return "Light"
+            case .dark: return "Dark"
+            }
+        }
+
+        static var current: Appearance {
+            UserDefaults.standard.string(forKey: key).flatMap(Appearance.init(rawValue:)) ?? .system
+        }
+
+        /// Applies to every Thesis window, including Settings and Progress.
+        @MainActor
+        func apply() {
+            switch self {
+            case .system: NSApp.appearance = nil
+            case .light: NSApp.appearance = NSAppearance(named: .aqua)
+            case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+
     // MARK: - Colour (each adapts to light and dark appearance)
 
     /// The page the text sits on.

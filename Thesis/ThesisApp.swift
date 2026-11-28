@@ -7,6 +7,10 @@ import AppKit
 /// Receives .thesis files opened from Finder: double-click, Open With, or dropped on the
 /// Dock icon. This also works on a cold launch, before any window exists.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Theme.Appearance.current.apply()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         // Let launch finish (and the window appear) before showing any import prompts.
         Task { @MainActor in Exporter.open(urls, into: DocumentManager.shared) }
@@ -22,7 +26,8 @@ struct ThesisApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(documentManager)
-                .frame(minWidth: 900, minHeight: 600)
+                // The text column's minimum; side panes hide rather than squeeze it.
+                .frame(minWidth: PaneLayout.editorWidth, minHeight: PaneLayout.minimumHeight)
                 // If SwiftUI routes an opened file to the window instead of the delegate,
                 // import it here (Exporter.open ignores the same file arriving twice).
                 .onOpenURL { url in Exporter.open([url], into: documentManager) }
@@ -32,6 +37,8 @@ struct ThesisApp: App {
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1240, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Document") { documentManager.createNewDocument() }
@@ -64,6 +71,10 @@ struct ThesisApp: App {
                 .disabled(documentManager.selectedDocument == nil)
                 Button("Back Up All Documents…") { Exporter.backUpAll(documentManager.documents, groups: documentManager.groups) }
                     .disabled(documentManager.documents.isEmpty)
+            }
+            // View ▸ Appearance, the same choice as in Settings.
+            CommandGroup(after: .toolbar) {
+                AppearanceMenu()
             }
             // Documents save themselves; ⌘S belongs to the editor (review + named snapshot).
             CommandGroup(replacing: .saveItem) {}

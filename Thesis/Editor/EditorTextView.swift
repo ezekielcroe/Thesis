@@ -260,7 +260,10 @@ final class ModalTextView: NSTextView, TextBuffer {
         guard let engine = engine else { super.keyDown(with: event); return }
 
         if event.modifierFlags.contains(.command) {
-            if event.charactersIgnoringModifiers == "s" { engine.openReview(); return }
+            if event.charactersIgnoringModifiers == "s", !event.modifierFlags.contains(.control) {
+                engine.openReview()
+                return
+            }
             if event.charactersIgnoringModifiers == "v", engine.isTypingInLine {
                 engine.pasteIntoLine(NSPasteboard.general.string(forType: .string) ?? "")
                 return

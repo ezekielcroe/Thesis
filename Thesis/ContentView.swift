@@ -6,20 +6,41 @@ import AppKit
 
 struct ContentView: View {
     @EnvironmentObject var documentManager: DocumentManager
+    @AppStorage(PaneLayout.showLibraryKey) private var wantsLibrary = true
+    @AppStorage(PaneLayout.showPanelKey) private var wantsPanel = false
 
     var body: some View {
-        HSplitView {
-            DocumentSidebar(manager: documentManager)
-            .frame(minWidth: 220, idealWidth: 260, maxWidth: 320)
-
-            if let document = documentManager.selectedDocument {
-                EditorView(document: document)
-                    // A fresh editor per document object. Without this SwiftUI reuses the
-                    // @StateObject engine, which would keep editing the previous document.
-                    // (Object identity, not `id`: an import can replace a document in place.)
-                    .id(ObjectIdentifier(document))
-            } else {
-                EmptyStateView(onNewDocument: { documentManager.createNewDocument() })
+        // The panes that fit at this width (see PaneLayout): the text always shows.
+        GeometryReader { geometry in
+            let fit = PaneLayout.visible(width: geometry.size.width,
+                                         wantsLibrary: wantsLibrary,
+                                         wantsPanel: wantsPanel && documentManager.selectedDocument != nil)
+            HSplitView {
+                if fit.library {
+                    DocumentSidebar(manager: documentManager)
+                        .frame(minWidth: PaneLayout.libraryWidth, idealWidth: 260, maxWidth: 320)
+                }
+                if let document = documentManager.selectedDocument {
+                    EditorView(document: document, panelFits: fit.panel)
+                        // A fresh editor per document object. Without this SwiftUI reuses the
+                        // @StateObject engine, which would keep editing the previous document.
+                        // (Object identity, not `id`: an import can replace a document in place.)
+                        .id(ObjectIdentifier(document))
+                } else {
+                    EmptyStateView(onNewDocument: { documentManager.createNewDocument() })
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    wantsLibrary.toggle()
+                    if wantsLibrary { DispatchQueue.main.async { PaneLayout.makeRoom() } }
+                } label: {
+                    Label(wantsLibrary ? "Hide Library" : "Show Library", systemImage: "sidebar.left")
+                }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+                .help(wantsLibrary ? "Hide the library (⌃⌘S)" : "Show the library (⌃⌘S)")
             }
         }
         .onChange(of: documentManager.selectedDocument) {

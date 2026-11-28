@@ -155,6 +155,20 @@ struct HelpSheet: View {
     }
 }
 
+// MARK: - Appearance menu
+
+/// View ▸ Appearance: Match the Mac, Light or Dark.
+struct AppearanceMenu: View {
+    @AppStorage(Theme.Appearance.key) private var appearance: Theme.Appearance = .system
+
+    var body: some View {
+        Picker("Appearance", selection: $appearance) {
+            ForEach(Theme.Appearance.allCases) { Text($0.title).tag($0) }
+        }
+        .onChange(of: appearance) { _, new in new.apply() }
+    }
+}
+
 // MARK: - Settings
 
 struct SettingsView: View {
@@ -162,9 +176,18 @@ struct SettingsView: View {
     @AppStorage(SnapshotSettings.pauseKey) private var pauseSeconds = SnapshotSettings.defaultPauseSeconds
     @AppStorage(SnapshotSettings.intervalKey) private var intervalMinutes = SnapshotSettings.defaultIntervalMinutes
     @AppStorage(MarkdownSettings.styleEditorKey) private var markdownStyling = true
+    @AppStorage(Theme.Appearance.key) private var appearance: Theme.Appearance = .system
 
     var body: some View {
         Form {
+            Picker("Appearance:", selection: $appearance) {
+                ForEach(Theme.Appearance.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: appearance) { _, new in new.apply() }
+
+            Divider().padding(.vertical, 6)
+
             Picker("Take snapshots:", selection: $trigger) {
                 ForEach(SnapshotTrigger.allCases) { Text($0.title).tag($0) }
             }

@@ -9,13 +9,16 @@ struct EditorView: View {
     @EnvironmentObject private var documentManager: DocumentManager
     @Environment(\.openWindow) private var openWindow
     @StateObject private var engine: EditorEngine
-    @AppStorage("showEvolutionPanel") private var showingPanel = false
+    @AppStorage(PaneLayout.showPanelKey) private var showingPanel = false
     @AppStorage(MarkdownSettings.styleEditorKey) private var markdownStyling = true
     @State private var panelTab: PanelTab = .history
     @State private var showingPreview = false
+    /// False when the window is too narrow for the Evolution panel (see PaneLayout).
+    let panelFits: Bool
 
-    init(document: Document) {
+    init(document: Document, panelFits: Bool = true) {
         self.document = document
+        self.panelFits = panelFits
         _engine = StateObject(wrappedValue: EditorEngine(document: document))
     }
 
@@ -46,13 +49,17 @@ struct EditorView: View {
                     openNotes: document.notes.filter { !$0.resolved }.count,
                     searchMatchCount: engine.searchMatchCount,
                     onShowStatistics: { engine.openStatistics() },
-                    onShowNotes: { panelTab = .notes; showingPanel = true }
+                    onShowNotes: {
+                        panelTab = .notes
+                        showingPanel = true
+                        DispatchQueue.main.async { PaneLayout.makeRoom() }
+                    }
                 )
             }
             .background(Color.paper)
             .frame(minWidth: 480)
 
-            if showingPanel {
+            if showingPanel && panelFits {
                 HistoryPanel(
                     document: document,
                     tab: $panelTab,
@@ -63,7 +70,7 @@ struct EditorView: View {
                     onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
                     onClose: { showingPanel = false }
                 )
-                .frame(minWidth: 280, idealWidth: 340, maxWidth: 440)
+                .frame(minWidth: PaneLayout.panelWidth, idealWidth: 340, maxWidth: 440)
             }
         }
         .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
@@ -94,7 +101,10 @@ struct EditorView: View {
         .onReceive(engine.$panelRequest.compactMap { $0 }) { tab in
             panelTab = tab
             showingPanel = true
-            DispatchQueue.main.async { engine.panelRequest = nil }
+            DispatchQueue.main.async {
+                engine.panelRequest = nil
+                PaneLayout.makeRoom()
+            }
         }
         .onReceive(engine.$renameRequested.filter { $0 }) { _ in
             DispatchQueue.main.async {
@@ -152,7 +162,8 @@ struct EditorView: View {
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
+        // Trailing end of the toolbar, where Mac apps keep their actions.
+        ToolbarItemGroup(placement: .automatic) {
             Button {
                 engine.openStatistics()
             } label: {
@@ -191,6 +202,7 @@ struct EditorView: View {
 
             Button {
                 showingPanel.toggle()
+                if showingPanel { DispatchQueue.main.async { PaneLayout.makeRoom() } }
             } label: {
                 Label("Evolution", systemImage: "sidebar.right")
             }

@@ -644,12 +644,16 @@ still waiting in Darlings, with your reason for cutting it.
 
 Open **Thesis ▸ Settings…** (⌘,).
 
+- **Appearance**: *Match the Mac*, *Light* or *Dark*. Also in **View ▸ Appearance**.
 - **Take snapshots**: *When I pause writing* (with how many seconds), *At regular intervals while
   I write* (with how many minutes), or *Only when I save one*. See
   [section 8](#8-snapshots-keeping-track-of-what-changed).
 - **Format Markdown while writing**: on or off. The preview and PDFs are always formatted.
 
-The Evolution panel's open/closed state is remembered between sessions.
+Whether the Library and the Evolution panel are shown is remembered between sessions. When the
+window is too narrow for everything, the Library steps aside first, then the Evolution panel, so
+the text always has room; they come back when you widen the window. Hide the Library yourself
+with **⌃⌘S** to write with nothing but the text.
 
 ---
 
@@ -750,6 +754,7 @@ common-word filter in Statistics is English only.
 | ⇧⌘R | rename document |
 | ⌘S | review changes and save a named snapshot |
 | ⌘E | show / hide the Evolution panel |
+| ⌃⌘S | show / hide the Library |
 | ⇧⌘P | preview |
 | ⇧⌘I | statistics |
 | ⌘Z, ⇧⌘Z | undo, redo (in any mode) |
