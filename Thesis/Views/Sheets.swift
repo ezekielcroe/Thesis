@@ -105,6 +105,7 @@ struct HelpSheet: View {
             (":history  :darlings  :notes", "Open the Evolution panel"),
             (":rename  or  ⇧⌘R", "Rename the document (:rename New title does it directly)"),
             (":stats  or  ⇧⌘I", "Statistics: lengths, rhythm, repeated words and openers"),
+            (":progress", "Progress: words added and cut, pace, milestone and finish date"),
             ("v … ⇧⌘I", "Statistics for just the selected passage"),
             ("Copy as Table", "In Statistics: paste into Excel, Numbers, Word or Pages, or save CSV"),
             (":export txt|md|pdf", "Export the current text"),

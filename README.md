@@ -14,7 +14,10 @@ Vim-style modes, and Thesis keeps a record of how the text changed and why.
 - **Notes** anchored to a word, clause, sentence or paragraph that stay attached as you edit.
 - **Markdown** styling while writing, a formatted preview, and statistics on sentence
   length, rhythm, openers and repeated words.
-- **Library** of shelves ▸ projects ▸ documents.
+- **Progress** per project: words added and cut, revision ratio, the kind of revision you're
+  doing, sessions and words per hour, and when you'll reach a milestone at your actual pace.
+  It's all worked out from snapshots, so there's nothing to log by hand.
+- **Library** of shelves ▸ projects ▸ documents, with Recently Deleted.
 - **Import** .txt, .md, Word, RTF, ODT and HTML. **Export** .txt, .md, PDF, Word, a
   `.thesis` archive with full history, and the evolution log as a document.
 

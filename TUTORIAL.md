@@ -22,11 +22,12 @@ jump to any section. A full key reference is at the end.
 10. [The Evolution panel: history, darlings and notes](#10-the-evolution-panel-history-darlings-and-notes)
 11. [Formatting with Markdown](#11-formatting-with-markdown)
 12. [Statistics: analysing your prose](#12-statistics-analysing-your-prose)
-13. [Opening, exporting and backing up](#13-opening-exporting-and-backing-up)
-14. [A revision session, start to finish](#14-a-revision-session-start-to-finish)
-15. [Settings](#15-settings)
-16. [Troubleshooting and questions](#16-troubleshooting-and-questions)
-17. [Key reference](#17-key-reference)
+13. [Progress: your writing pace](#13-progress-your-writing-pace)
+14. [Opening, exporting and backing up](#14-opening-exporting-and-backing-up)
+15. [A revision session, start to finish](#15-a-revision-session-start-to-finish)
+16. [Settings](#16-settings)
+17. [Troubleshooting and questions](#17-troubleshooting-and-questions)
+18. [Key reference](#18-key-reference)
 
 ---
 
@@ -64,8 +65,8 @@ The window has four parts:
 
 - **Sidebar (left).** Your documents. An **orange dot** means the document has changes since its
   last snapshot. Under each title is the name of its latest named snapshot.
-- **Header (top).** The title, plus buttons for **Statistics**, **Preview**, **Export** and the
-  **Evolution** panel.
+- **Header (top).** The title, plus buttons for **Statistics**, **Progress**, **Preview**,
+  **Export** and the **Evolution** panel.
 - **Editor (middle).** Your text. The coloured border shows the mode.
 - **Status bar (bottom).** The mode on the left (`NORMAL`, `INSERT`, `VISUAL`, or what you're
   typing on the command line), then messages or when the last snapshot was taken, and on the right
@@ -233,7 +234,8 @@ Press `:` to type a command, then Return. ESC cancels and Backspace edits.
 | `:rename New title` | rename the document (`:rename` alone asks for a name) |
 | `:preview` | show the formatted preview |
 | `:stats` | open Statistics |
-| `:export txt`, `md`, `pdf`, `docx` or `archive` | export the document (see [section 13](#13-opening-exporting-and-backing-up)) |
+| `:progress` | open the Progress window for this project |
+| `:export txt`, `md`, `pdf`, `docx` or `archive` | export the document (see [section 14](#14-opening-exporting-and-backing-up)) |
 | `:export log`, `:export log pdf`, `:export log docx` | export the evolution log |
 | `:help` | the quick reference sheet |
 
@@ -468,7 +470,66 @@ one value per cell, ready for formulas and charts. Numbers follow your Mac's reg
 
 ---
 
-## 13. Opening, exporting and backing up
+## 13. Progress: your writing pace
+
+Statistics describe the text. **Progress** describes the work: how much you are writing, how much
+of it is revision, and when you will reach the next milestone at the pace you actually keep.
+
+Open it with `:progress`, the **Progress** button above the editor, or right-click a project (or a
+document) in the sidebar ▸ **Progress…**. Each project gets its own window covering all its
+documents; a document that isn't in a project gets one of its own.
+
+### Where the numbers come from
+
+You don't log anything. Every snapshot (automatic or named) compares the text with the one before,
+sentence by sentence, and records:
+
+- **words added**: new sentences, plus the new words of reworded and rewritten ones;
+- **words cut**: removed sentences, plus the words that rewording and rewriting replaced;
+- what kind of change it was: new, cut, reworded, rewritten or **moved** (moving text counts as
+  neither writing nor cutting);
+- when that stretch of writing began.
+
+A word count only goes up when you add more than you cut, so a good day of revision can look like
+nothing happened. Recording added and cut separately shows the editing too. Because Thesis
+knows sentences, it can also tell rewording from rewriting from moving, which a line-based tool
+like Git can't.
+
+Importing a file, or restoring an old snapshot, changes the length without counting as writing.
+Documents written before Progress existed get their history worked out from their snapshots the
+first time you open the window (older automatic snapshots are kept one per day, so very old
+history is by day rather than by session).
+
+### What the window shows
+
+Pick **Last 7 days**, **Last 30 days** or **All time**:
+
+- **Words added, words cut, net.**
+- **Revision ratio**: words cut for every word added. 42% means for every 100 words you wrote, you
+  cut 42. There is no right number: it is high while revising and low while drafting.
+- **Kind of work**: Drafting, Line editing, Rewriting, Restructuring or Cutting, whichever kind of
+  change touched most of the words (or "Drafting and revising" when none dominates).
+- **Writing days, sessions and words per hour.** A session is writing with no gap of more than 30
+  minutes. Words per hour is rough: it comes from snapshot times, not from every pause.
+- **Two charts**: words added and cut each day, and the length over time against your target.
+- **Where the work went**: in a project, how much each chapter or section got.
+- **Named snapshots** in the period. Naming snapshots after what you worked on ("Tightened the
+  method section") makes it easy to see later where your attention went.
+
+### Milestones and finish dates
+
+Click **Set Milestone…** and give a name ("First draft"), a target word count and, if you have
+one, a deadline. Thesis then works out when you are likely to get there from your **net words per
+writing day** and **how many days a week you write**, using both your last 14 writing days and your
+whole history. That is why the finish is shown as a range rather than a single date.
+
+With a deadline, it also tells you whether you are on track, at risk (the deadline falls inside the
+range) or behind, and the net words per writing day that would get you there. While you are
+cutting more than you add, there is no finish date to project. That is normal during revision.
+
+---
+
+## 14. Opening, exporting and backing up
 
 ### Opening files from other apps
 
@@ -542,11 +603,11 @@ If an imported document is already in your library, you can choose:
 - **Skip**: nothing changes.
 
 **Open…** also accepts Thesis's own `documents.json` file (see
-[section 16](#16-troubleshooting-and-questions)), so any copy of your data can be brought back.
+[section 17](#17-troubleshooting-and-questions)), so any copy of your data can be brought back.
 
 ---
 
-## 14. A revision session, start to finish
+## 15. A revision session, start to finish
 
 Here's how the pieces fit together on a real revision. Say you have a draft essay and a
 named snapshot from yesterday called "First draft".
@@ -575,7 +636,7 @@ still waiting in Darlings, with your reason for cutting it.
 
 ---
 
-## 15. Settings
+## 16. Settings
 
 Open **Thesis ▸ Settings…** (⌘,).
 
@@ -588,7 +649,7 @@ The Evolution panel's open/closed state is remembered between sessions.
 
 ---
 
-## 16. Troubleshooting and questions
+## 17. Troubleshooting and questions
 
 **Where are my documents stored?**
 All documents are stored together in one file, `documents.json`, which is saved automatically.
@@ -596,6 +657,15 @@ In a sandboxed build (the default) it's in
 `~/Library/Containers/<the app's bundle identifier>/Data/Library/Application Support/Thesis/`,
 and otherwise in `~/Library/Application Support/Thesis/`. You don't need to touch it; use
 **Back Up All Documents…** for backups.
+
+**I deleted a document by mistake.**
+Deleted documents go to **Recently Deleted** at the bottom of the sidebar, with their whole
+history, for 30 days. Double-click one, or right-click ▸ **Restore**, to put it back where it was.
+
+**Thesis says changes aren't being saved.**
+Saving to disk failed (for example, the disk is full). Your text is still open in Thesis, and it
+keeps trying after every change; the banner at the top of the sidebar disappears once a save
+works. Until then, use **File ▸ Back Up All Documents…** to keep a copy somewhere else.
 
 **Thesis said it couldn't open my documents.**
 If the file can't be read, Thesis doesn't overwrite it. It saves a copy called
@@ -623,7 +693,7 @@ common-word filter in Statistics is English only.
 
 ---
 
-## 17. Key reference
+## 18. Key reference
 
 ### Modes
 
@@ -684,7 +754,7 @@ common-word filter in Statistics is English only.
 ### Commands
 
 `:w` · `:w name` · `:review` · `:history` · `:darlings` · `:notes` · `:rename [title]` ·
-`:preview` · `:stats` · `:export txt|md|pdf|docx|archive` · `:export log [md|pdf|docx]` · `:help`
+`:preview` · `:stats` · `:progress` · `:export txt|md|pdf|docx|archive` · `:export log [md|pdf|docx]` · `:help`
 
 ---
 

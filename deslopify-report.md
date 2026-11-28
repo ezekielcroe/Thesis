@@ -151,6 +151,21 @@ There's no UI-test target; worth adding one for the critical flows if the UI is 
 | UI tests for the critical flows | No UI-test target exists yet. | Medium |
 | Left in the repo at your request | `FullProjectSource.txt`, `mergecode.py`, root icon PNGs (29 MB), spec `.docx` | — |
 
+## Added after the deslopify pass: Progress
+
+Commit `8289a77`: writing velocity, agreed in discussion. Every snapshot records words added and cut,
+the kind of change, the length and when that stretch of writing began, in a log that is never
+thinned. A Progress window per project shows added/cut/net, revision ratio, kind of work,
+sessions and rough words per hour, two charts, where the work went, named snapshots, and a
+milestone with a finish-date range and on-track status. 15 tests in `ProgressTests.swift`
+(153 in total). Not yet seen running: the window still needs a look by eye, and its styling
+is left for the frontend-design pass.
+
+Known limits: deleting a document takes its history out of the project's figures; undoing a
+Restore with `u` counts the undo as writing; the log grows by one small entry per snapshot
+(roughly a few MB a year of heavy use), which could be compacted to daily totals for old
+entries if it ever matters.
+
 ## UX/UI recommendations
 
 Reviewed from the code. I couldn't screenshot the running app: there's no desktop-control
