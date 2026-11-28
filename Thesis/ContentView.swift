@@ -18,7 +18,7 @@ struct ContentView: View {
             HSplitView {
                 if fit.library {
                     DocumentSidebar(manager: documentManager)
-                        .frame(minWidth: PaneLayout.libraryWidth, idealWidth: 260, maxWidth: 320)
+                        .frame(minWidth: PaneLayout.libraryWidth, idealWidth: 240, maxWidth: 320)
                 }
                 if let document = documentManager.selectedDocument {
                     EditorView(document: document, panelFits: fit.panel)

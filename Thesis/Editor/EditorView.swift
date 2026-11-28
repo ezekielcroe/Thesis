@@ -86,7 +86,7 @@ struct EditorView: View {
                     onShowKeys: { engine.showHelp() },
                     onClose: { showingPanel = false }
                 )
-                .frame(minWidth: PaneLayout.panelWidth, idealWidth: 340, maxWidth: 440)
+                .frame(minWidth: PaneLayout.panelWidth, idealWidth: 300, maxWidth: 440)
             }
         }
         .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)

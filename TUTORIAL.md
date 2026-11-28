@@ -38,14 +38,14 @@ you think in the units you actually write in: **words, clauses, sentences and pa
 
 Thesis has three modes:
 
-| Mode | What it's for | Margin mark |
+| Mode | What it's for | Caret |
 |---|---|---|
-| **Insert** | Writing. Ordinary typing, exactly like any Mac text editor. | faint grey |
-| **Normal** | Moving and editing by unit: "next sentence", "delete this clause", "move this paragraph". | blue |
-| **Visual** | Selecting whole sentences or paragraphs to act on together. | yellow, like a highlighter |
+| **Insert** | Writing. Ordinary typing, exactly like any Mac text editor. | a thin bar |
+| **Normal** | Moving and editing by unit: "next sentence", "delete this clause", "move this paragraph". | a block over the character |
+| **Visual** | Selecting whole sentences or paragraphs to act on together. | a block, with the selection highlighted |
 
-The margin mark is a short rule in the left margin beside the paragraph you're working on (in
-Visual mode, beside the selection).
+As in Vim, the caret's shape tells you the mode, right where you're looking. The status line
+names it too.
 
 You switch between them on purpose. Writing, navigating and revising then feel distinct, and a
 single keystroke in Normal mode can do what would take a careful mouse drag elsewhere.
@@ -60,18 +60,20 @@ If you've used Vim, much of this will feel familiar, but you don't need to know 
 
 ## 2. Your first document
 
-Press **⌘N** (or the **+** at the top of the sidebar). Thesis asks for a name; type one and press
-Return. You can rename it at any time by clicking the title above the editor, pressing **⇧⌘R**,
-or right-clicking it in the sidebar and choosing **Rename…**.
+Press **⌘N** (or the **+** at the top of the sidebar). The title at the top of the page is ready
+for a name: type one and press Return. Rename it any time the same way, in place: click the title,
+press **⇧⌘R**, or right-click the document in the sidebar and choose **Rename**. Esc keeps the old
+name.
 
 The window has four parts:
 
-- **Sidebar (left).** Your documents, with their word counts. A **blue dot** means the document
+- **Sidebar (left).** Your documents, with their word counts. A **dot** means the document
   has changes since its last snapshot. Use the arrow keys to move between documents.
-- **Toolbar (top).** Buttons for **Statistics**, **Progress**, **Preview**, **Export** and the
-  **Evolution** panel.
+- **Toolbar (top).** The **Text / Preview / Trace** switch, then **Statistics**, **Progress**,
+  **Export** and the **Evolution** panel.
 - **Page (middle).** The title runs along the top of the page (click it to rename), and the
-  text sits in a column of comfortable width. The mark in the left margin shows the mode.
+  text sits in a column of comfortable width. In Normal mode, marks in the left margin show what
+  changed since your last named snapshot (see [section 9](#9-reviewing-your-changes-and-saying-why)).
 - **Status line (bottom).** The mode on the left (Normal, Insert, Visual, or what you're
   typing on the command line), then messages or when the last snapshot was taken, and on the right
   the word count. Click it to open Statistics.
@@ -90,8 +92,8 @@ you switch documents or quit. There is no "Save" to remember. (⌘S does somethi
 In Insert mode Thesis is an ordinary text editor. Type, use the arrow keys, click with the mouse,
 select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual.
 
-When you've finished a stretch of writing, press **ESC**. The margin mark turns blue and you're
-in Normal mode.
+When you've finished a stretch of writing, press **ESC**. The caret becomes a block and you're in
+Normal mode.
 
 > **One line is one paragraph.** Press Return once to start a new paragraph. Long lines wrap
 > on screen, so there's no need to break them yourself. Blank lines between paragraphs are
@@ -235,8 +237,10 @@ Press `:` to type a command, then Return. ESC cancels and Backspace edits.
 | `:w First draft` | save a named snapshot called "First draft" straight away |
 | `:review` | review changes since the last named snapshot |
 | `:history`, `:darlings`, `:notes` | open the Evolution panel on that tab |
-| `:rename New title` | rename the document (`:rename` alone asks for a name) |
+| `:rename New title` | rename the document (`:rename` alone puts the title ready to edit) |
 | `:preview` | show the formatted preview |
+| `:trace` | show what changed since the last named snapshot |
+| `:text` | back to the text |
 | `:stats` | open Statistics |
 | `:progress` | open the Progress window for this project |
 | `:export txt`, `md`, `pdf`, `docx` or `archive` | export the document (see [section 14](#14-opening-exporting-and-backing-up)) |
@@ -306,6 +310,30 @@ note on what changed in your thinking, and press **Save Snapshot** (⌘Return).
 This is the heart of Thesis. You write freely, and when you're ready, you look back at what you
 did and record why. The reasons stay attached to their changes in the history and next to
 anything you cut.
+
+### Seeing changes as you work: margin marks and Trace
+
+You don't have to open Review to see what you've changed. In Normal mode, the left margin marks
+every place the text differs from your last named snapshot:
+
+| Mark | Means |
+|---|---|
+| a solid green bar | new text |
+| a solid grey bar | a sentence reworded or rewritten |
+| an outlined bar | text moved here |
+| a small red wedge | something was cut here |
+
+Press **`>`** and **`<`** to jump to the next and previous change. The marks hide while you write in
+Insert mode and come back when you press ESC.
+
+To see the changes themselves, switch the page to **Trace** (the toolbar's Text / Preview / Trace
+switch, `:trace`, or ⇧⌘P). Trace lays your current text over the last named snapshot like tracing
+paper: what hasn't changed is faded underneath, new words are in full ink and underlined, moved
+text has a dashed underline, and cut words are struck through where they used to be. Trace is
+read-only; ESC goes back to the text.
+
+Without a named snapshot there's nothing to compare with, so there are no marks and Trace offers
+to save one.
 
 ---
 
@@ -383,14 +411,14 @@ Thesis uses **Markdown** for formatting: plain-text marks that indicate structur
 on. The Markdown characters stay visible but faint, so what you see is exactly what's in your
 text. To turn this off, go to **Settings ▸ Format Markdown while writing**.
 
-**To see the finished result**, press **⇧⌘P** (or click **Preview**, or type `:preview`). The
-editor is replaced by the formatted document with its title. In the preview:
+**To see the finished result**, click **Preview** in the toolbar's Text / Preview / Trace switch
+(or type `:preview`; **⇧⌘P** steps through all three). The editor is replaced by the formatted
+document with its title. In the preview:
 
 - `j`/`k` or the arrow keys scroll, space pages down (shift-space pages up), and `gg`/`G` go to
   the top and bottom.
 - Links can be clicked.
-- **ESC** (or ⇧⌘P) takes you back to your text, with the cursor and undo history just as you left
-  them.
+- **ESC** takes you back to your text, with the cursor and undo history just as you left them.
 
 > In standard Markdown, consecutive lines join into one paragraph. Thesis keeps its own rule (one
 > line, one paragraph), and the preview, PDFs and `.md` exports follow it. List items, table rows
@@ -631,7 +659,7 @@ named snapshot from yesterday called "First draft".
 8. **Review and record.** Press ⌘S. The Review sheet shows a rewritten sentence, a moved paragraph
    and a cut paragraph. Next to the cut, write "anecdote was charming but off-topic". Name the
    snapshot "Second draft" and save.
-9. **Check the result.** Press ⇧⌘P to read the formatted version, then ESC to return.
+9. **Check the result.** Click Preview (or `:preview`) to read the formatted version, then ESC to return.
 10. **Share or back up.** Export a PDF or Word file for a reader, export the evolution log for your
     supervisor, and back up all documents as an archive.
 
@@ -755,7 +783,7 @@ common-word filter in Statistics is English only.
 | ⌘S | review changes and save a named snapshot |
 | ⌘E | show / hide the Evolution panel |
 | ⌃⌘S | show / hide the Library |
-| ⇧⌘P | preview |
+| ⇧⌘P | step through Text, Preview and Trace |
 | ⇧⌘I | statistics |
 | ⌘Z, ⇧⌘Z | undo, redo (in any mode) |
 | ⌘, | settings |
@@ -763,7 +791,7 @@ common-word filter in Statistics is English only.
 ### Commands
 
 `:w` · `:w name` · `:review` · `:history` · `:darlings` · `:notes` · `:rename [title]` ·
-`:preview` · `:stats` · `:progress` · `:export txt|md|pdf|docx|archive` · `:export log [md|pdf|docx]` · `:help`
+`:preview` · `:trace` · `:text` · `:stats` · `:progress` · `:export txt|md|pdf|docx|archive` · `:export log [md|pdf|docx]` · `:help`
 
 ---
 

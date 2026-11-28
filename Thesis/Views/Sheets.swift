@@ -115,6 +115,7 @@ struct HelpSheet: View {
             ("gg / G", "Top / bottom"),
             ("[ / ]", "Previous / next note"),
             ("n / N", "Next / previous search match"),
+            ("> / <", "Next / previous change since the last named snapshot"),
         ]),
         ("Act on a unit: verb + w c s p (word, clause, sentence, paragraph)", [
             ("d", "Delete (kept in the register)"),
@@ -138,14 +139,15 @@ struct HelpSheet: View {
             ("> quote", "Block quote"),
             ("```", "A line of three backticks opens and closes a code block"),
             ("[text](https://…)", "Link"),
-            ("⇧⌘P  or  :preview", "Formatted preview; ESC to go back"),
+            (":preview  :trace  :text", "Formatted preview; Trace of changes; back to the text"),
+            ("⇧⌘P", "Step through Text, Preview and Trace; ESC goes back to the text"),
         ]),
         ("Commands", [
             ("⌘S  or  :w", "Review changes, give reasons, save a named snapshot"),
             (":w name", "Save a named snapshot straight away"),
             (":review", "Review changes since the last named snapshot"),
             (":history  :darlings  :notes", "Open the Evolution panel"),
-            (":rename  or  ⇧⌘R", "Rename the document (:rename New title does it directly)"),
+            (":rename  or  ⇧⌘R", "Rename the document in place (:rename New title does it directly)"),
             (":stats  or  ⇧⌘I", "Statistics: lengths, rhythm, repeated words and openers"),
             (":progress", "Progress: words added and cut, pace, milestone and finish date"),
             ("v … ⇧⌘I", "Statistics for just the selected passage"),
@@ -256,7 +258,7 @@ struct SettingsView: View {
             Divider().padding(.vertical, 8)
 
             Toggle("Format Markdown while writing", isOn: $markdownStyling)
-            Text("Shows headings, **bold**, *italic*, `code`, quotes and lists formatted in the editor. The Markdown characters stay visible but faint. The preview (⇧⌘P) and PDF export always show the formatted result.")
+            Text("Shows headings, **bold**, *italic*, `code`, quotes and lists formatted in the editor. The Markdown characters stay visible but faint. Preview and PDF export always show the formatted result.")
                 .font(.ui(.secondary))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -48,8 +48,18 @@ enum Theme {
 
     /// The page the text sits on (L0).
     static let page = NSColor.textBackgroundColor
-    /// Side panes: the Library and Evolution panel (L1, one neutral step from the page).
-    static let pane = NSColor.windowBackgroundColor
+    /// Side panes: the Evolution panel and the like (L1). One neutral step from the page,
+    /// derived from the system's own text background and label colour, so it follows light
+    /// and dark. (The system window background is too close to white to read as a step.)
+    static let pane = NSColor(name: nil) { appearance in
+        var result = NSColor.textBackgroundColor
+        appearance.performAsCurrentDrawingAppearance {
+            let page = NSColor.textBackgroundColor.usingColorSpace(.sRGB) ?? .white
+            let ink = NSColor.labelColor.usingColorSpace(.sRGB) ?? .black
+            result = page.blended(withFraction: 0.05, of: ink) ?? page
+        }
+        return result
+    }
     /// Hairlines between areas and rows.
     static let hairline = NSColor.separatorColor
     /// The only interactive colour: buttons, links, selection, focus, the caret.
@@ -62,9 +72,9 @@ enum Theme {
     /// The Trace view's page: a slightly cooler, darker sheet, so a comparison never passes
     /// for the editable text.
     static let tracePage = dynamic(light: 0xF2F3F5, dark: 0x26292C)
-    /// Unchanged text in the Trace view: faded "under the paper", but still above 4.5:1
-    /// against `tracePage` (about 5.9:1 light, 6.5:1 dark).
-    static let traceFaded = dynamic(light: 0x5E6266, dark: 0xA3A7AB)
+    /// Unchanged text in the Trace view: faded "under the paper" as far as legibility allows,
+    /// still above 4.5:1 against `tracePage` (about 4.6:1 light, 4.9:1 dark).
+    static let traceFaded = dynamic(light: 0x6A6E72, dark: 0x919599)
 
     // MARK: - Type
 
