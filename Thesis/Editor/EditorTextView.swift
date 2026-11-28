@@ -69,6 +69,7 @@ struct EditorTextView: NSViewRepresentable {
         // Delegates last, so loading the text isn't treated as an edit.
         textView.delegate = context.coordinator
         textView.textStorage?.delegate = context.coordinator
+        context.coordinator.textView = textView
         textView.engine = engine
         engine.attach(textView)
 
@@ -98,6 +99,9 @@ struct EditorTextView: NSViewRepresentable {
         /// One undo history per document, separate from the title field's.
         let undoManager = UndoManager()
         var styler: MarkdownStyler?
+        weak var textView: NSTextView?
+        /// Text changed since it was last styled (post-edit coordinates).
+        private var unstyledRange: NSRange?
 
         init(document: Document, engine: EditorEngine) {
             self.document = document
@@ -108,6 +112,7 @@ struct EditorTextView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            styleChangedText()
             document.content = textView.string
             document.lastModified = Date()
             engine.textDidChange()
@@ -117,13 +122,36 @@ struct EditorTextView: NSViewRepresentable {
             engine.selectionDidChange()
         }
 
-        /// Restyles the edited lines before layout, so formatting appears as you type.
+        /// Notes what changed so it can be styled once the edit is finished.
+        ///
+        /// Styling here, inside the text system's editing pass, widens the edit to the
+        /// whole paragraph: the text view then puts the cursor at the end of that
+        /// paragraph (so typing mid-paragraph jumped to the next one), and notes were
+        /// adjusted as if the whole paragraph had been replaced.
         func textStorage(_ textStorage: NSTextStorage,
                          willProcessEditing editedMask: NSTextStorageEditActions,
                          range editedRange: NSRange,
                          changeInLength delta: Int) {
             guard editedMask.contains(.editedCharacters) else { return }
-            styler?.restyle(textStorage, editedRange: editedRange)
+            unstyledRange = unstyledRange.map { NSUnionRange($0, editedRange) } ?? editedRange
+            // Normally styled straight away by textDidChange; this covers any edit that
+            // doesn't end with one.
+            DispatchQueue.main.async { [weak self] in self?.styleChangedText() }
+        }
+
+        /// Restyles the lines changed since last time, as an attribute-only edit that
+        /// leaves the selection where it is. Waits while an input method is composing.
+        func styleChangedText() {
+            guard let range = unstyledRange, let textView = textView, let storage = textView.textStorage else { return }
+            guard !textView.hasMarkedText() else { return }
+            unstyledRange = nil
+            let selection = textView.selectedRanges
+            let length = storage.length
+            let start = min(range.location, length)
+            storage.beginEditing()
+            styler?.restyle(storage, editedRange: NSRange(location: start, length: min(NSMaxRange(range), length) - start))
+            storage.endEditing()
+            if textView.selectedRanges != selection { textView.selectedRanges = selection }
         }
 
         /// Sees every character change, whatever caused it, so notes stay attached.

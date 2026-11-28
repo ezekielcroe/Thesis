@@ -32,9 +32,10 @@ final class MarkdownStyler {
         storage.endEditing()
     }
 
-    /// Call from `textStorage(_:willProcessEditing:…)` after characters change in
-    /// `editedRange` (post-edit coordinates). The storage is already mid-edit there, so
-    /// attributes are changed directly, without another begin/endEditing batch.
+    /// Restyles the lines touched by `editedRange` (post-edit coordinates). Call after an
+    /// edit has been processed, inside a begin/endEditing batch, never from
+    /// `textStorage(_:willProcessEditing:…)`: changing attributes there widens the edit
+    /// and moves the cursor (see EditorTextView.Coordinator).
     func restyle(_ storage: NSTextStorage, editedRange: NSRange) {
         let ns = storage.string as NSString
         guard ns.length > 0 else { return }
