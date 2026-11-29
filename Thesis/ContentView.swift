@@ -8,18 +8,32 @@ struct ContentView: View {
     @EnvironmentObject var documentManager: DocumentManager
     @AppStorage(PaneLayout.showLibraryKey) private var wantsLibrary = true
     @AppStorage(PaneLayout.showPanelKey) private var wantsPanel = false
+    /// The Library's column as shown. The system's toggle, ⌃⌘S and dragging it shut change
+    /// it (and so what the writer wants); the window's width changes it without animation.
+    @State private var columns: NavigationSplitViewVisibility
+    /// What the window has room for (see PaneLayout).
+    @State private var room = PaneLayout.Room(both: true, library: true, panel: true)
+
+    /// The panes that fit at this width: the text always shows.
+    private var fit: PaneLayout.Visibility {
+        PaneLayout.visible(room, wantsLibrary: wantsLibrary,
+                           wantsPanel: wantsPanel && documentManager.selectedDocument != nil)
+    }
+
+    init() {
+        let wanted = UserDefaults.standard.object(forKey: PaneLayout.showLibraryKey) as? Bool ?? true
+        _columns = State(initialValue: wanted ? .all : .detailOnly)
+    }
 
     var body: some View {
-        // The panes that fit at this width (see PaneLayout): the text always shows.
-        GeometryReader { geometry in
-            let fit = PaneLayout.visible(width: geometry.size.width,
-                                         wantsLibrary: wantsLibrary,
-                                         wantsPanel: wantsPanel && documentManager.selectedDocument != nil)
-            HSplitView {
-                if fit.library {
-                    DocumentSidebar(manager: documentManager)
-                        .frame(minWidth: PaneLayout.libraryWidth, idealWidth: 240, maxWidth: 320)
-                }
+        // The Library is the system sidebar and the Evolution panel the system inspector,
+        // so both slide the way the Mac's own panes do. Which of them fit is ours to decide
+        // (PaneLayout): the window can narrow to the text's width, and the panes give way.
+        AnySizeOffered {
+            NavigationSplitView(columnVisibility: $columns) {
+                DocumentSidebar(manager: documentManager)
+                    .navigationSplitViewColumnWidth(min: PaneLayout.libraryWidth, ideal: 240, max: 320)
+            } detail: {
                 if let document = documentManager.selectedDocument {
                     EditorView(document: document, panelFits: fit.panel)
                         // A fresh editor per document object. Without this SwiftUI reuses the
@@ -31,17 +45,20 @@ struct ContentView: View {
                 }
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    wantsLibrary.toggle()
-                    if wantsLibrary { DispatchQueue.main.async { PaneLayout.makeRoom() } }
-                } label: {
-                    Label(wantsLibrary ? "Hide Library" : "Show Library", systemImage: "sidebar.left")
-                }
-                .keyboardShortcut("s", modifiers: [.command, .control])
-                .help(wantsLibrary ? "Hide the library (⌃⌘S)" : "Show the library (⌃⌘S)")
-            }
+        .onGeometryChange(for: PaneLayout.Room.self) { PaneLayout.room(forWidth: $0.size.width) } action: {
+            room = $0
+        }
+        // The window making or taking room: the Library follows at once, without a slide.
+        .onChange(of: fit.library) { _, fits in
+            withoutAnimation { columns = fits ? .all : .detailOnly }
+        }
+        // The writer showing or hiding it.
+        .onChange(of: columns) { _, new in
+            let shown = new != .detailOnly
+            guard shown != fit.library else { return }
+            wantsLibrary = shown
+            // Asked for in a narrow window: widen the window rather than squeeze the text.
+            if shown { DispatchQueue.main.async { PaneLayout.makeRoom() } }
         }
         .onChange(of: documentManager.selectedDocument) {
             documentManager.saveDocuments()
@@ -69,12 +86,26 @@ struct ContentView: View {
     }
 }
 
+/// Gives its content whatever size it is offered and claims no minimum of its own, so
+/// the window's minimum is the text's (set on the window), not every pane's added up.
+/// Panes that don't fit are hidden instead (see PaneLayout).
+private struct AnySizeOffered: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 1240, height: 820))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
 // MARK: - Sidebar
 
 struct DocumentSidebar: View {
     @ObservedObject var manager: DocumentManager
     @AppStorage("showRecentlyDeleted") private var showingRecentlyDeleted = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -105,14 +136,21 @@ struct DocumentSidebar: View {
 
             // A selectable list: arrow keys move between documents when it has focus.
             List(selection: selection) {
-                ForEach(Library.rows(documents: manager.documents, groups: manager.groups)) { row in
-                    switch row {
-                    case .group(let group, let depth):
-                        groupRow(group, depth: depth)
-                    case .document(let document, let depth):
-                        documentRow(document, depth: depth)
+                // Shelves and projects are native outline rows: the system draws the
+                // disclosure triangle, indents what's inside, and opens and closes them
+                // at once with its own animation (← and → work too).
+                ForEach(Library.shelves(manager.groups)) { shelf in
+                    groupDisclosure(shelf) {
+                        ForEach(Library.projects(onShelf: shelf.id, groups: manager.groups)) { project in
+                            groupDisclosure(project) { documentRows(in: project.id) }
+                        }
+                        documentRows(in: shelf.id)
                     }
                 }
+                ForEach(Library.projects(onShelf: nil, groups: manager.groups)) { project in
+                    groupDisclosure(project) { documentRows(in: project.id) }
+                }
+                documentRows(in: nil)
                 if !manager.recentlyDeleted.isEmpty {
                     recentlyDeletedSection
                 }
@@ -142,7 +180,7 @@ struct DocumentSidebar: View {
     // MARK: - Recently Deleted
 
     private var recentlyDeletedSection: some View {
-        Section(isExpanded: $showingRecentlyDeleted) {
+        Section(isExpanded: $showingRecentlyDeleted.animation(Theme.Motion.disclosure(reduceMotion))) {
             ForEach(manager.recentlyDeleted) { doc in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(doc.title.isEmpty ? "Untitled" : doc.title)
@@ -195,12 +233,36 @@ struct DocumentSidebar: View {
 
     // MARK: - Rows
 
-    private func documentRow(_ doc: Document, depth: Int) -> some View {
+    private func documentRows(in groupID: UUID?) -> some View {
+        ForEach(Library.documents(in: groupID, documents: manager.documents, groups: manager.groups)) { doc in
+            documentRow(doc)
+        }
+    }
+
+    private func groupDisclosure<Content: View>(_ group: LibraryGroup,
+                                                @ViewBuilder content: @escaping () -> Content) -> some View {
+        DisclosureGroup(isExpanded: expansion(of: group), content: content) {
+            groupRow(group)
+        }
+    }
+
+    /// Whether a shelf or project is open. Remembered with the library.
+    private func expansion(of group: LibraryGroup) -> Binding<Bool> {
+        Binding(
+            get: { !(manager.groups.first(where: { $0.id == group.id })?.isCollapsed ?? false) },
+            set: { open in
+                guard let current = manager.groups.first(where: { $0.id == group.id }),
+                      current.isCollapsed == open else { return }
+                manager.toggleCollapsed(group.id)
+            }
+        )
+    }
+
+    private func documentRow(_ doc: Document) -> some View {
         DocumentListItem(document: doc,
                          isRenaming: manager.renaming == .sidebar(doc.id),
                          onCommit: { manager.commitRename(.sidebar(doc.id), to: $0) },
                          onCancel: { manager.cancelRename() })
-            .padding(.leading, CGFloat(depth) * 16)
             .tag(doc.id)
             // Drag a document onto a shelf or project to move it there.
             .draggable(doc.id.uuidString)
@@ -234,21 +296,14 @@ struct DocumentSidebar: View {
             }
     }
 
-    private func groupRow(_ group: LibraryGroup, depth: Int) -> some View {
+    /// Opens or closes a shelf or project with the outline's own animation (double-click).
+    private func toggle(_ group: LibraryGroup) {
+        withAnimation(Theme.Motion.disclosure(reduceMotion)) { manager.toggleCollapsed(group.id) }
+    }
+
+    private func groupRow(_ group: LibraryGroup) -> some View {
         let count = Library.allDocuments(in: group, documents: manager.documents, groups: manager.groups).count
         return HStack(spacing: 8) {
-            Button {
-                manager.toggleCollapsed(group.id)
-            } label: {
-                Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.ui(.meta, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(group.isCollapsed ? "Expand \(group.name)" : "Collapse \(group.name)")
-            .padding(.leading, -8)
             Image(systemName: group.kind.icon)
                 .font(.ui(.secondary))
                 .foregroundColor(.secondary)
@@ -263,9 +318,8 @@ struct DocumentSidebar: View {
                 .foregroundColor(.secondary)
                 .help(count == 1 ? "1 document" : "\(count) documents")
         }
-        .padding(.leading, CGFloat(depth) * 16)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { manager.toggleCollapsed(group.id) }
+        .onTapGesture(count: 2) { toggle(group) }
         .dropDestination(for: String.self) { items, _ in
             let dropped = items.compactMap { UUID(uuidString: $0) }
                 .compactMap { id in manager.documents.first(where: { $0.id == id }) }

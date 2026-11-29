@@ -14,30 +14,25 @@ struct HistoryPanel: View {
     let onExportLog: (EvolutionLogFormat) -> Void
     let onAddNote: () -> Void
     let onShowKeys: () -> Void
-    let onClose: () -> Void
 
     /// Changes since the last named snapshot, for the "Now" card; nil until first worked out.
     @State private var workingChanges: [ProseChange]?
+    /// Which disclosure rows are open (named snapshots' changes, automatic snapshot runs).
+    @State private var expanded: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Evolution").font(.ui(.body, weight: .semibold))
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.ui(.meta, weight: .semibold)).foregroundColor(.secondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Hide Evolution")
-                .help("Hide the Evolution panel (⌘E)")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 4)
-            .padding(.vertical, 4)
+            // Hidden from the toolbar (⌘E), like any inspector, so no close button here.
+            Text("Evolution")
+                .font(.ui(.body, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
 
-            Picker("", selection: $tab) {
+            // Tabs cross-fade; sliding sideways in a narrow panel would fight the scrolling.
+            Picker("", selection: $tab.animation(.easeOut(duration: Theme.Motion.fade))) {
                 ForEach(PanelTab.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -48,17 +43,34 @@ struct HistoryPanel: View {
             Divider()
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    switch tab {
-                    case .history: historyTab
-                    case .darlings: darlingsTab
-                    case .notes: notesTab
+                // A ZStack, so the old tab and the new one overlap while they cross-fade
+                // instead of stacking.
+                ZStack(alignment: .top) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        switch tab {
+                        case .history: historyTab
+                        case .darlings: darlingsTab
+                        case .notes: notesTab
+                        }
                     }
+                    .id(tab)
+                    .transition(.opacity)
                 }
             }
         }
         .background(Color.pane)
-        .overlay(alignment: .leading) { Rectangle().fill(Color.hairline).frame(width: 1) }
+    }
+
+    /// Opens and closes a disclosure row with a short ease-out (none under Reduce Motion).
+    private func expansion(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { expanded.contains(id) },
+            set: { open in
+                withAnimation(Theme.Motion.disclosure(reduceMotion)) {
+                    if open { expanded.insert(id) } else { expanded.remove(id) }
+                }
+            }
+        )
     }
 
     // MARK: - History
@@ -180,7 +192,7 @@ struct HistoryPanel: View {
                 Text(snapshot.note).font(.ui(.secondary)).foregroundColor(.secondary)
             }
             if !changes.isEmpty {
-                DisclosureGroup {
+                DisclosureGroup(isExpanded: expansion(snapshot.id.uuidString)) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
                             ChangeRow(change: change, reason: document.reason(for: change.fingerprint))
@@ -200,7 +212,7 @@ struct HistoryPanel: View {
     }
 
     private func automaticCard(_ run: [Snapshot]) -> some View {
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: expansion("auto-" + (run.first?.id.uuidString ?? ""))) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(run) { snapshot in
                     HStack {

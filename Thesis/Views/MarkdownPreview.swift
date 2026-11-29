@@ -1,7 +1,7 @@
 // MarkdownPreview.swift — Thesis
 // Read-only rendering of the document as formatted text (⇧⌘P, :preview).
 // Keys: j/k or arrows scroll, space / shift-space page, gg / G top and bottom,
-// ESC (or ⇧⌘P) goes back to the text. Links can be clicked.
+// ESC (or ⇧⌘P) goes back to the draft. Links can be clicked.
 
 import SwiftUI
 import AppKit
@@ -9,6 +9,14 @@ import AppKit
 struct MarkdownPreview: NSViewRepresentable {
     let title: String
     let markdown: String
+    /// Re-rendered when the writer changes the face or size.
+    var proseStyle: Theme.ProseStyle = .current
+    /// The margin share (Settings ▸ Margins), the same as the editor's.
+    var margin: Double = Theme.Margins.current
+    /// Where to open: the paragraph the writer was reading.
+    var startAt: ReadingPosition?
+    /// Hands over the text view, so the page can ask where the writer is reading.
+    var onAppear: (NSTextView) -> Void = { _ in }
     let onClose: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -35,17 +43,25 @@ struct MarkdownPreview: NSViewRepresentable {
                                        .underlineStyle: NSUnderlineStyle.single.rawValue,
                                        .cursor: NSCursor.pointingHand]
         textView.onClose = onClose
+        textView.marginShare = margin
 
         scrollView.documentView = textView
         render(into: textView)
-        DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+        onAppear(textView)
+        let start = startAt
+        DispatchQueue.main.async {
+            if let start { textView.scroll(to: start) }
+            textView.window?.makeFirstResponder(textView)
+        }
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? PreviewTextView else { return }
         textView.onClose = onClose
-        if textView.renderedTitle != title || textView.renderedMarkdown != markdown {
+        textView.marginShare = margin
+        if textView.renderedTitle != title || textView.renderedMarkdown != markdown
+            || textView.renderedStyle != proseStyle {
             render(into: textView)
         }
     }
@@ -53,6 +69,7 @@ struct MarkdownPreview: NSViewRepresentable {
     private func render(into textView: PreviewTextView) {
         textView.renderedTitle = title
         textView.renderedMarkdown = markdown
+        textView.renderedStyle = proseStyle
         textView.textStorage?.setAttributedString(
             MarkdownRenderer.render(title: title, markdown: markdown, style: .screen)
         )
@@ -63,13 +80,24 @@ final class PreviewTextView: NSTextView {
     var onClose: (() -> Void)?
     var renderedTitle = ""
     var renderedMarkdown = ""
+    var renderedStyle: Theme.ProseStyle?
     private var pendingG = false
+
+    /// The margin share, the same as the editor's.
+    var marginShare: Double = Theme.Margins.current {
+        didSet { if marginShare != oldValue { layOutColumn() } }
+    }
 
     /// The same centred column as the editor.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let side = max(64, (newSize.width - Theme.measure) / 2)
-        if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 28) }
+        layOutColumn()
+    }
+
+    private func layOutColumn() {
+        let side = Theme.Margins.side(forWidth: frame.width, share: marginShare)
+        // The same top inset as the editor, so the first line sits where the text's does.
+        if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 32) }
     }
 
     override func keyDown(with event: NSEvent) {

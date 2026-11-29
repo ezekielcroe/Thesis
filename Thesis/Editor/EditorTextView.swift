@@ -10,6 +10,10 @@ struct EditorTextView: NSViewRepresentable {
     @ObservedObject var engine: EditorEngine
     /// Format Markdown while writing (Settings).
     var markdownStyling: Bool
+    /// The face and size (Settings ▸ Font); changing it resets the type in place.
+    var proseStyle: Theme.ProseStyle = .current
+    /// The margin share (Settings ▸ Margins).
+    var margin: Double = Theme.Margins.current
 
     func makeCoordinator() -> Coordinator {
         Coordinator(document: document, engine: engine)
@@ -37,10 +41,9 @@ struct EditorTextView: NSViewRepresentable {
         textView.isVerticallyResizable = true
         textView.autoresizingMask = [.width]
 
-        let font = Theme.prose(Theme.proseSize)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = Theme.proseLineSpacing
-        paragraph.paragraphSpacing = Theme.proseParagraphSpacing
+        let (font, paragraph) = Self.type(for: proseStyle)
+        context.coordinator.proseStyle = proseStyle
+        textView.marginShare = margin
 
         textView.isRichText = false
         textView.font = font
@@ -85,11 +88,43 @@ struct EditorTextView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? ModalTextView else { return }
         textView.mode = engine.mode
         textView.showNotes(document.notes)
+        textView.marginShare = margin
+        if context.coordinator.proseStyle != proseStyle {
+            context.coordinator.proseStyle = proseStyle
+            apply(proseStyle, to: textView, styler: context.coordinator.styler)
+        }
         if let styler = context.coordinator.styler, styler.enabled != markdownStyling,
            let storage = textView.textStorage {
             styler.enabled = markdownStyling
             styler.restyleAll(storage)
         }
+    }
+
+    /// The base font and paragraph style for a prose style.
+    static func type(for style: Theme.ProseStyle) -> (NSFont, NSMutableParagraphStyle) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = style.lineSpacing
+        paragraph.paragraphSpacing = style.paragraphSpacing
+        return (style.family.font(size: style.size), paragraph)
+    }
+
+    /// Resets the type of the whole text after the writer picks another face or size,
+    /// keeping the cursor, the selection and the undo history.
+    private func apply(_ style: Theme.ProseStyle, to textView: ModalTextView, styler: MarkdownStyler?) {
+        let (font, paragraph) = Self.type(for: style)
+        textView.font = font
+        textView.defaultParagraphStyle = paragraph
+        textView.typingAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.labelColor]
+        guard let storage = textView.textStorage else { return }
+        storage.beginEditing()
+        let all = NSRange(location: 0, length: storage.length)
+        storage.addAttribute(.font, value: font, range: all)
+        storage.addAttribute(.paragraphStyle, value: paragraph, range: all)
+        storage.endEditing()
+        styler?.baseFont = font
+        styler?.baseParagraphStyle = paragraph
+        styler?.restyleAll(storage)
+        textView.needsDisplay = true
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
@@ -98,6 +133,8 @@ struct EditorTextView: NSViewRepresentable {
         /// One undo history per document, separate from the title field's.
         let undoManager = UndoManager()
         var styler: MarkdownStyler?
+        /// The prose style the text is set in.
+        var proseStyle: Theme.ProseStyle?
         weak var textView: NSTextView?
         /// Text changed since it was last styled (post-edit coordinates).
         private var unstyledRange: NSRange?
@@ -194,11 +231,21 @@ final class ModalTextView: NSTextView, TextBuffer {
 
     // MARK: Page layout
 
-    /// Keeps the text in a centred column no wider than `Theme.measure`, with a gutter on
-    /// the left for change marks.
+    /// The share of the page's width left as margin either side (Settings ▸ Margins).
+    var marginShare: Double = Theme.Margins.current {
+        didSet { if marginShare != oldValue { layOutColumn() } }
+    }
+
+    /// Keeps the text in a centred column between equal margins, measured from the edges of
+    /// the page (the window's, or the panes' when they are open). The left margin is never
+    /// narrower than the gutter the change marks sit in.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let side = max(Theme.gutter, (newSize.width - Theme.measure) / 2)
+        layOutColumn()
+    }
+
+    private func layOutColumn() {
+        let side = Theme.Margins.side(forWidth: frame.width, share: marginShare)
         if textContainerInset.width != side {
             textContainerInset = NSSize(width: side, height: 32)
         }
