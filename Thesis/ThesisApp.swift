@@ -72,6 +72,8 @@ struct ThesisApp: App {
                 Button("Back Up All Documents…") { Exporter.backUpAll(documentManager.documents, groups: documentManager.groups) }
                     .disabled(documentManager.documents.isEmpty)
             }
+            // View ▸ Show/Hide Sidebar (⌃⌘S), for the Library.
+            SidebarCommands()
             // View ▸ Appearance, the same choice as in Settings.
             CommandGroup(after: .toolbar) {
                 AppearanceMenu()

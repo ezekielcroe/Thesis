@@ -3,6 +3,8 @@
 // Evolution panel (right) show when the writer wants them and there is room. As the
 // window narrows the Library gives way first, then the Evolution panel, and both come
 // back when it widens again. The window can't be made narrower than the text needs.
+// The panes themselves are the system's (a NavigationSplitView sidebar and an
+// inspector), so they slide like any Mac app's; these rules decide when they show.
 
 import AppKit
 
@@ -17,22 +19,42 @@ enum PaneLayout {
     static let showLibraryKey = "showLibrary"
     static let showPanelKey = "showEvolutionPanel"
 
-    struct Visibility: Equatable {
-        var library: Bool
-        var panel: Bool
-    }
-
     /// The width the wanted panes need side by side.
     static func width(library: Bool, panel: Bool) -> CGFloat {
         editorWidth + (library ? libraryWidth : 0) + (panel ? panelWidth : 0)
     }
 
-    /// The panes to show in a window `width` wide.
+    /// What a window `width` wide has room for. It changes only at the thresholds, so the
+    /// layout isn't redone on every frame of a resize. Each pane's divider takes 1 pt.
+    nonisolated struct Room: Equatable, Sendable {
+        var both: Bool
+        var library: Bool
+        var panel: Bool
+    }
+
+    static func room(forWidth width: CGFloat) -> Room {
+        Room(both: width >= self.width(library: true, panel: true) + 2,
+             library: width >= self.width(library: true, panel: false) + 1,
+             panel: width >= self.width(library: false, panel: true) + 1)
+    }
+
+    struct Visibility: Equatable {
+        var library: Bool
+        var panel: Bool
+    }
+
+    /// The panes to show, given the room: the Library gives way first.
+    static func visible(_ room: Room, wantsLibrary: Bool, wantsPanel: Bool) -> Visibility {
+        switch (wantsLibrary, wantsPanel) {
+        case (true, true): return Visibility(library: room.both, panel: room.both || room.panel)
+        case (true, false): return Visibility(library: room.library, panel: false)
+        case (false, true): return Visibility(library: false, panel: room.panel)
+        case (false, false): return Visibility(library: false, panel: false)
+        }
+    }
+
     static func visible(width: CGFloat, wantsLibrary: Bool, wantsPanel: Bool) -> Visibility {
-        var result = Visibility(library: wantsLibrary, panel: wantsPanel)
-        if self.width(library: result.library, panel: result.panel) > width { result.library = false }
-        if self.width(library: result.library, panel: result.panel) > width { result.panel = false }
-        return result
+        visible(room(forWidth: width), wantsLibrary: wantsLibrary, wantsPanel: wantsPanel)
     }
 
     /// After the writer asks for a pane: widens the main window, as far as the screen

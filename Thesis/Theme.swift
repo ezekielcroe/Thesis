@@ -84,24 +84,198 @@ enum Theme {
         case meta = 11, secondary = 12, body = 13, subheading = 15, title = 20, display = 26
     }
 
-    /// Charter for prose, falling back to the system serif.
+    /// The writer's prose face (Settings ▸ Font), falling back to the system serif.
     static func prose(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> NSFont {
-        let name = bold ? (italic ? "Charter-BoldItalic" : "Charter-Bold") : (italic ? "Charter-Italic" : "Charter-Roman")
-        if let font = NSFont(name: name, size: size) { return font }
-        let base = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-        return base.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+        ProseStyle.current.family.font(size: size, bold: bold, italic: italic)
     }
 
-    /// The size the editor sets prose at.
-    static let proseSize: CGFloat = 17
-    /// Leading between lines of prose (≈1.55 line height at 17 pt Charter).
-    static let proseLineSpacing: CGFloat = 6
+    /// The size the editor sets prose at (Settings ▸ Size).
+    static var proseSize: CGFloat { ProseStyle.current.size }
+    /// Leading between lines of prose, tuned per face (≈1.55–1.6 line height).
+    static var proseLineSpacing: CGFloat { ProseStyle.current.lineSpacing }
     /// Space after a paragraph.
-    static let proseParagraphSpacing: CGFloat = 8
-    /// The widest the text column gets, so lines stay around 65–75 characters.
-    static let measure: CGFloat = 600
-    /// Space left of the text column, where change marks sit.
+    static var proseParagraphSpacing: CGFloat { ProseStyle.current.paragraphSpacing }
+    /// Space left of the text column, where change marks sit: the narrowest a margin gets.
     static let gutter: CGFloat = 64
+
+    // MARK: - Margins
+
+    /// Settings ▸ Margins: the space either side of the text, as a share of the page's
+    /// width. The page runs between the window's edges, or between the panes when the
+    /// Library or the Evolution panel is open, so the text stays centred in what is left.
+    enum Margins {
+        static let key = "pageMargin"
+        static let defaultValue = 0.2
+        static let range = 0.04...0.3
+        /// However wide the margins, the text keeps at least this much room.
+        static let minimumTextWidth: CGFloat = 320
+
+        static var current: Double {
+            let value = UserDefaults.standard.object(forKey: key) as? Double ?? defaultValue
+            return min(max(value, range.lowerBound), range.upperBound)
+        }
+
+        /// The margin either side of the text on a page `width` wide.
+        static func side(forWidth width: CGFloat, share: Double = current) -> CGFloat {
+            let wanted = max(gutter, (width * share).rounded())
+            let roomy = max(gutter, ((width - minimumTextWidth) / 2).rounded())
+            return min(wanted, roomy)
+        }
+    }
+
+    /// The face, size and margins of the page, as Settings has them now. Every view of the
+    /// page (Text, Trace, Preview) is set from one of these.
+    struct PageStyle: Equatable {
+        var prose: ProseStyle
+        var margin: Double
+
+        static var current: PageStyle { PageStyle(prose: .current, margin: Margins.current) }
+    }
+
+    /// The face and size prose is set in: the same in Text, Preview, Trace and exports, so
+    /// switching between them never changes the type.
+    struct ProseStyle: Hashable {
+        var family: Family
+        var size: CGFloat
+
+        static let familyKey = "proseFamily"
+        static let sizeKey = "proseSize"
+        static let defaultSize = 17
+        static let sizes = 13...24
+
+        static var current: ProseStyle {
+            let defaults = UserDefaults.standard
+            let family = defaults.string(forKey: familyKey).flatMap(Family.init(rawValue:)) ?? .charter
+            let size = defaults.object(forKey: sizeKey) as? Int ?? defaultSize
+            return ProseStyle(family: family, size: CGFloat(min(max(size, sizes.lowerBound), sizes.upperBound)))
+        }
+
+        /// A curated set of text faces that ship with macOS, each with its own line height.
+        enum Family: String, CaseIterable, Identifiable {
+            case charter, newYork, iowan, georgia, palatino, sfPro
+
+            var id: String { rawValue }
+
+            var title: String {
+                switch self {
+                case .charter: return "Charter"
+                case .newYork: return "New York"
+                case .iowan: return "Iowan Old Style"
+                case .georgia: return "Georgia"
+                case .palatino: return "Palatino"
+                case .sfPro: return "SF Pro"
+                }
+            }
+
+            /// Line height as a multiple of the size. Faces with taller natural lines get less.
+            var lineHeight: CGFloat {
+                switch self {
+                case .charter, .iowan, .palatino: return 1.6
+                case .newYork, .georgia: return 1.55
+                case .sfPro: return 1.5
+                }
+            }
+
+            func font(size: CGFloat, bold: Bool = false, italic: Bool = false) -> NSFont {
+                var traits: NSFontTraitMask = []
+                if bold { traits.insert(.boldFontMask) }
+                if italic { traits.insert(.italicFontMask) }
+                switch self {
+                case .newYork, .sfPro:
+                    let base = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+                    var descriptor = base.fontDescriptor
+                    if self == .newYork, let serif = descriptor.withDesign(.serif) { descriptor = serif }
+                    if italic { descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.italic)) }
+                    return NSFont(descriptor: descriptor, size: size) ?? base
+                default:
+                    let name: String
+                    switch self {
+                    case .iowan: name = "Iowan Old Style"
+                    case .georgia: name = "Georgia"
+                    case .palatino: name = "Palatino"
+                    default: name = "Charter"
+                    }
+                    if let font = NSFontManager.shared.font(withFamily: name, traits: traits, weight: 5, size: size) {
+                        return font
+                    }
+                    return Family.newYork.font(size: size, bold: bold, italic: italic)
+                }
+            }
+
+            /// The face's name for SwiftUI text (titles that belong to the writing).
+            func swiftUIFont(size: CGFloat) -> Font {
+                switch self {
+                case .newYork: return .system(size: size, design: .serif)
+                case .sfPro: return .system(size: size)
+                case .charter: return .custom("Charter", size: size)
+                case .iowan: return .custom("Iowan Old Style", size: size)
+                case .georgia: return .custom("Georgia", size: size)
+                case .palatino: return .custom("Palatino", size: size)
+                }
+            }
+        }
+
+        private static var lineSpacingCache: [String: CGFloat] = [:]
+
+        /// Leading that brings the face's natural line up to its line height.
+        var lineSpacing: CGFloat {
+            let key = "\(family.rawValue)-\(size)"
+            if let cached = Self.lineSpacingCache[key] { return cached }
+            let natural = NSLayoutManager().defaultLineHeight(for: family.font(size: size))
+            let result = max(0, (size * family.lineHeight - natural).rounded())
+            Self.lineSpacingCache[key] = result
+            return result
+        }
+
+        var paragraphSpacing: CGFloat { (size * 8 / 17).rounded() }
+    }
+
+    // MARK: - Motion
+
+    /// The app's motion, in one place. Only position and opacity move; arrivals ease out,
+    /// departures ease in. Under Reduce Motion, things that would move only fade, and rows
+    /// that would push others aside change instantly. Durations stay within 100–300 ms,
+    /// except the one signature moment below.
+    ///
+    /// The paper layering when the page switches. Trace is a sheet of tracing paper and
+    /// Preview a printed sheet: a blank sheet slides in over the draft from the trailing
+    /// edge, settles, then its text inks in. Going back, the ink fades, then the sheet
+    /// slides off. The text itself never moves. Switching views is a deliberate act, not
+    /// something done mid-sentence, so this is slower than the rest of the app (about
+    /// 0.8 s each way) to be seen as two steps. Everything else stays quiet.
+    enum Motion {
+        /// A blank sheet sliding in over the page.
+        static let slideIn: Double = 0.4
+        /// The sheet resting, blank, before its text inks in.
+        static let settle: Double = 0.08
+        /// The sheet's text inking in.
+        static let inkIn: Double = 0.32
+        /// The sheet's text fading before the sheet leaves.
+        static let inkOut: Double = 0.24
+        /// A blank sheet sliding off.
+        static let slideOut: Double = 0.42
+        /// One frame: time for a view to be laid out before it starts to move.
+        static let frame: Double = 0.017
+        /// Tracing paper lets the text under it show through until its own text inks in.
+        static let tracingPaperOpacity: Double = 0.85
+        /// Cross-fades: tabs, hints, confirmations.
+        static let fade: Double = 0.15
+        /// Rows opening and closing (disclosures, library groups).
+        static let disclose: Double = 0.2
+
+        /// How long a verb waits before its help appears, so fluent typing never flashes it.
+        static let operatorHelpDelay: Duration = .milliseconds(400)
+
+        /// Rows opening or closing push the rows below them, so Reduce Motion makes it instant.
+        static func disclosure(_ reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : .easeOut(duration: disclose)
+        }
+
+        /// A side pane sliding in or out (the system's own slide, at our pace).
+        static func pane(_ reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : .easeInOut(duration: 0.25)
+        }
+    }
 
     // MARK: - Helpers
 
@@ -114,6 +288,14 @@ enum Theme {
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         }
     }
+}
+
+/// Makes a change with no animation, even inside an animated transaction.
+@MainActor
+func withoutAnimation(_ change: () -> Void) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, change)
 }
 
 extension Color {
@@ -131,8 +313,8 @@ extension Font {
         .system(size: size.rawValue, weight: weight)
     }
 
-    /// Charter, for prose and for titles that belong to the writing rather than the interface.
+    /// The writer's prose face, for titles that belong to the writing rather than the interface.
     static func prose(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom("Charter", size: size).weight(weight)
+        Theme.ProseStyle.current.family.swiftUIFont(size: size).weight(weight)
     }
 }

@@ -94,13 +94,14 @@ enum EditorSheet: Identifiable {
 /// What the page shows: the editable text, the formatted preview, or the trace of changes
 /// since the last named snapshot.
 enum PageView: String, CaseIterable, Identifiable {
-    case text, preview, trace
+    /// The order of the switch: the draft, the tracing paper over it, the printed sheet.
+    case text, trace, preview
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .text: return "Text"
+        case .text: return "Draft"
         case .preview: return "Preview"
         case .trace: return "Trace"
         }
@@ -117,9 +118,9 @@ enum PageView: String, CaseIterable, Identifiable {
     /// ⇧⌘P steps through them in this order.
     var next: PageView {
         switch self {
-        case .text: return .preview
-        case .preview: return .trace
-        case .trace: return .text
+        case .text: return .trace
+        case .trace: return .preview
+        case .preview: return .text
         }
     }
 }
@@ -172,6 +173,9 @@ final class EditorEngine: ObservableObject {
     private var statsTimer: Timer?
     /// Changes since the last named snapshot, as margin marks (and for `<` / `>`).
     private(set) var changeMarks: [ChangeMark] = []
+    /// The comparison the marks came from, and what it compared, so the Trace view can
+    /// reuse it instead of working it out again.
+    private var changes: (list: [ProseChange], text: String, baseline: UUID)?
     private var changesTask: Task<Void, Never>?
 
     init(document: Document) {
@@ -218,13 +222,24 @@ final class EditorEngine: ObservableObject {
         changesTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
-            let marks = await Task.detached(priority: .userInitiated) {
-                ChangeMarks.marks(for: ProseDiff.changes(from: baseline, to: current))
+            let (changes, marks) = await Task.detached(priority: .userInitiated) {
+                let changes = ProseDiff.changes(from: baseline, to: current)
+                return (changes, ChangeMarks.marks(for: changes))
             }.value
-            guard !Task.isCancelled, let self, self.text == current else { return }
+            guard !Task.isCancelled, let self, self.text == current,
+                  let named = self.document.latestNamedSnapshot, named.content == baseline else { return }
+            self.changes = (changes, current, named.id)
             self.changeMarks = marks
             self.buffer?.showChanges(marks)
         }
+    }
+
+    /// The changes since the last named snapshot, if the latest comparison is still
+    /// current; nil if the Trace view has to work them out itself.
+    var traceChanges: [ProseChange]? {
+        guard let changes, let named = document.latestNamedSnapshot,
+              changes.baseline == named.id, changes.text == document.content else { return nil }
+        return changes.list
     }
 
     func selectionDidChange() {
@@ -409,8 +424,12 @@ final class EditorEngine: ObservableObject {
         case "[": target = noteStart(forward: false)
         case "n": target = searchMatch(forward: true)
         case "N": target = searchMatch(forward: false)
-        case ">": target = changeStart(forward: true)
-        case "<": target = changeStart(forward: false)
+        case ">", "<":
+            guard let start = changeStart(forward: c == ">") else { afterMotion(kind: nil); return true }
+            cursor = start
+            afterMotion(kind: nil)
+            flashChange(at: start)
+            return true
         default: return false
         }
         if let target = target { cursor = target }
@@ -446,6 +465,21 @@ final class EditorEngine: ObservableObject {
         let target = ChangeMarks.jump(from: cursor, forward: forward, in: changeMarks)
         if target == nil { message = forward ? "No more changes below" : "No more changes above" }
         return target
+    }
+
+    /// Briefly highlights the change `<` / `>` landed on, as search does with a match. A
+    /// cut has no text left to light up, so the word it was cut beside lights up instead.
+    /// The flash waits a turn, so scrolling to the change can't dismiss it.
+    private func flashChange(at location: Int) {
+        let longest = changeMarks.filter { $0.range.location == location }.map(\.range).max { $0.length < $1.length }
+        var range = longest ?? NSRange(location: location, length: 0)
+        if range.length == 0 {
+            let length = text.utf16Length
+            let word = units.unit(.word, at: min(location, max(0, length - 1)))?.range
+            range = word ?? NSRange(location: min(location, max(0, length - 1)), length: length > 0 ? 1 : 0)
+        }
+        guard range.length > 0 else { return }
+        DispatchQueue.main.async { [weak self] in self?.buffer?.flash(range) }
     }
 
     // MARK: - Operators
@@ -782,7 +816,7 @@ final class EditorEngine: ObservableObject {
             }
         case "preview", "p": pageViewRequest = .preview
         case "trace", "t": pageViewRequest = .trace
-        case "text", "edit": pageViewRequest = .text
+        case "draft", "text", "edit": pageViewRequest = .text
         case "stats", "statistics": openStatistics()
         case "progress", "pace", "velocity": progressRequested = true
         case "export":

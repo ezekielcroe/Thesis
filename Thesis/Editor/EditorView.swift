@@ -1,5 +1,5 @@
 // EditorView.swift — Thesis
-// One document: its title, the page (Text, Preview or Trace), the status line, and the
+// One document: its title, the page (Draft, Trace or Preview), the status line, and the
 // Evolution panel.
 
 import SwiftUI
@@ -12,8 +12,25 @@ struct EditorView: View {
     @StateObject private var engine: EditorEngine
     @AppStorage(PaneLayout.showPanelKey) private var showingPanel = false
     @AppStorage(MarkdownSettings.styleEditorKey) private var markdownStyling = true
+    /// The face, size and margins (Settings), kept current from the defaults so a change
+    /// reaches whichever view of the page is showing.
+    @State private var pageStyle = Theme.PageStyle.current
     @State private var panelTab: PanelTab = .history
+    /// The page the writer asked for: the keyboard and the status line follow it at once.
     @State private var pageView: PageView = .text
+    /// The sheets laid over the draft, bottom first (see turnPage).
+    @State private var sheets: [PaperState] = []
+    @State private var turning: Task<Void, Never>?
+    /// How far a sheet has to travel to be off the page.
+    @State private var pageWidth: CGFloat = 1000
+    /// Where the writer was reading in the view they left; the next view opens there.
+    @State private var readingPosition: ReadingPosition?
+    /// The text views on the sheets, so the reading position can be taken from them.
+    @State private var sheetTextViews = SheetTextViews()
+    /// The verb whose help is showing: set only after a pause (see Theme.Motion).
+    @State private var operatorHelp: Operator?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// False when the window is too narrow for the Evolution panel (see PaneLayout).
     let panelFits: Bool
 
@@ -23,75 +40,105 @@ struct EditorView: View {
         _engine = StateObject(wrappedValue: EditorEngine(document: document))
     }
 
-    var body: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                PageTitle(document: document,
-                          isEditing: documentManager.renaming == .title(document.id),
-                          onBegin: { documentManager.requestName(for: document) },
-                          onCommit: { name in
-                              documentManager.commitRename(.title(document.id), to: name)
-                              engine.focusEditor()
-                          },
-                          onCancel: {
-                              documentManager.cancelRename()
-                              engine.focusEditor()
-                          })
-                    .opacity(pageView == .text ? 1 : 0)
-                ZStack(alignment: .topTrailing) {
-                    // The editor stays alive under Preview and Trace, so undo history,
-                    // the cursor and the mode survive switching back and forth.
-                    EditorTextView(document: document, engine: engine, markdownStyling: markdownStyling)
-                    if let op = engine.pendingOperator, pageView == .text {
-                        OperatorHelp(op: op).padding(16)
-                    }
-                    switch pageView {
-                    case .text:
-                        EmptyView()
-                    case .preview:
-                        MarkdownPreview(title: document.title, markdown: document.content,
-                                        onClose: { show(.text) })
-                    case .trace:
-                        TraceView(document: document, onClose: { show(.text) },
-                                  onSaveSnapshot: { show(.text); engine.openReview() })
-                    }
-                }
-                StatusBar(
-                    pageView: pageView,
-                    mode: engine.mode,
-                    pending: engine.pending,
-                    message: engine.message,
-                    stats: engine.stats,
-                    snapshotInfo: snapshotInfo,
-                    hasUnsnapshottedChanges: document.hasUnsnapshottedChanges,
-                    openNotes: document.notes.filter { !$0.resolved }.count,
-                    searchMatchCount: engine.searchMatchCount,
-                    onShowStatistics: { engine.openStatistics() },
-                    onShowNotes: { showPanel(.notes) }
-                )
-            }
-            .background(Color.page)
-            .frame(minWidth: PaneLayout.editorWidth)
+    private var proseStyle: Theme.ProseStyle { pageStyle.prose }
 
-            if showingPanel && panelFits {
-                HistoryPanel(
-                    document: document,
-                    tab: $panelTab,
-                    onJump: { engine.jump(to: $0) },
-                    onRestore: { engine.restore($0) },
-                    onReview: { engine.openReview() },
-                    onPutInRegister: { engine.putInRegister($0) },
-                    onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
-                    onAddNote: { engine.noteCurrentParagraph() },
-                    onShowKeys: { engine.showHelp() },
-                    onClose: { showingPanel = false }
-                )
-                .frame(minWidth: PaneLayout.panelWidth, idealWidth: 300, maxWidth: 440)
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                // The draft: its running head, then the text. The editor stays alive under
+                // Trace and Preview, so undo history, the cursor and the mode survive
+                // switching back and forth.
+                VStack(spacing: 0) {
+                    PageTitle(document: document,
+                              family: proseStyle.family,
+                              margin: pageStyle.margin,
+                              isEditing: documentManager.renaming == .title(document.id),
+                              onBegin: { documentManager.requestName(for: document) },
+                              onCommit: { name in
+                                  documentManager.commitRename(.title(document.id), to: name)
+                                  engine.focusEditor()
+                              },
+                              onCancel: {
+                                  documentManager.cancelRename()
+                                  engine.focusEditor()
+                              })
+                    EditorTextView(document: document, engine: engine, markdownStyling: markdownStyling,
+                                   proseStyle: proseStyle, margin: pageStyle.margin)
+                        .overlay(alignment: .topTrailing) {
+                            if let op = operatorHelp, pageView == .text {
+                                OperatorHelp(op: op)
+                                    .padding(16)
+                                    .transition(.opacity.animation(.easeOut(duration: Theme.Motion.fade)))
+                            }
+                        }
+                }
+                // Trace and Preview are sheets laid over the whole page, running head and all
+                // (see turnPage). Trace sets its text where the draft's is, so only the marks
+                // appear; Preview is the printed page, with its own title.
+                ForEach(sheets) { sheet in
+                    PaperSheet(paper: sheet.view == .trace ? .tracePage : .page,
+                               translucent: sheet.view == .trace,
+                               inkLoaded: sheet.inkLoaded,
+                               inked: sheet.inked) {
+                        sheetContent(sheet.view)
+                            // A new face or size sets the sheet afresh.
+                            .id(proseStyle)
+                    }
+                    // Off the page to the trailing side until it slides down; under Reduce
+                    // Motion it fades in place instead.
+                    .offset(x: sheet.down || reduceMotion ? 0 : pageWidth + 24)
+                    .opacity(reduceMotion && !sheet.down ? 0 : 1)
+                }
             }
+            .clipped()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+            StatusBar(
+                pageView: pageView,
+                mode: engine.mode,
+                pending: engine.pending,
+                message: engine.message,
+                stats: engine.stats,
+                snapshotInfo: snapshotInfo,
+                hasUnsnapshottedChanges: document.hasUnsnapshottedChanges,
+                openNotes: document.notes.filter { !$0.resolved }.count,
+                searchMatchCount: engine.searchMatchCount,
+                onShowStatistics: { engine.openStatistics() },
+                onShowNotes: { showPanel(.notes) }
+            )
+        }
+        .background(Color.page)
+        .frame(minWidth: PaneLayout.editorWidth)
+        // Help for a verb waits for a pause, so typing `ds` fluently never flashes it.
+        // Finishing or cancelling the verb takes it away at once.
+        .task(id: engine.pendingOperator) {
+            operatorHelp = nil
+            guard let op = engine.pendingOperator else { return }
+            try? await Task.sleep(for: Theme.Motion.operatorHelpDelay)
+            if !Task.isCancelled { operatorHelp = op }
+        }
+        .inspector(isPresented: panelPresented) {
+            HistoryPanel(
+                document: document,
+                tab: $panelTab,
+                onJump: { engine.jump(to: $0) },
+                onRestore: { engine.restore($0) },
+                onReview: { engine.openReview() },
+                onPutInRegister: { engine.putInRegister($0) },
+                onExportLog: { format in Exporter.exportEvolutionLog(document, as: format) },
+                onAddNote: { engine.noteCurrentParagraph() },
+                onShowKeys: { engine.showHelp() }
+            )
+            .inspectorColumnWidth(min: PaneLayout.panelWidth, ideal: 300, max: 440)
+        }
+        .onDisappear { turning?.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            let now = Theme.PageStyle.current
+            if now != pageStyle { pageStyle = now }
         }
         .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
         .toolbar { toolbarItems }
-        // ⇧⌘P steps Text → Preview → Trace (a toolbar control can't carry its own shortcut).
+        // ⇧⌘P steps Draft → Trace → Preview (a toolbar control can't carry its own shortcut).
         .background(
             Button("Next Page View") { show(pageView.next) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
@@ -166,7 +213,7 @@ struct EditorView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .help("Show the Text, the formatted Preview, or Trace: what changed since the last named snapshot (⇧⌘P steps through them)")
+            .help("Show the Draft, Trace (what changed since the last named snapshot), or the formatted Preview (⇧⌘P steps through them)")
 
             Button {
                 engine.openStatistics()
@@ -197,13 +244,12 @@ struct EditorView: View {
             .help("Export this document or its evolution log")
 
             Button {
-                showingPanel.toggle()
-                if showingPanel { DispatchQueue.main.async { PaneLayout.makeRoom() } }
+                setPanel(!panelShown)
             } label: {
-                Label(showingPanel ? "Hide Evolution" : "Show Evolution", systemImage: "sidebar.right")
+                Label(panelShown ? "Hide Evolution" : "Show Evolution", systemImage: "sidebar.right")
             }
             .keyboardShortcut("e", modifiers: [.command])
-            .help(showingPanel ? "Hide the Evolution panel (⌘E)" : "Show history, darlings and notes (⌘E)")
+            .help(panelShown ? "Hide the Evolution panel (⌘E)" : "Show history, darlings and notes (⌘E)")
         }
     }
 
@@ -213,18 +259,125 @@ struct EditorView: View {
 
     private func showPanel(_ tab: PanelTab) {
         panelTab = tab
-        showingPanel = true
-        DispatchQueue.main.async { PaneLayout.makeRoom() }
+        setPanel(true)
+    }
+
+    /// Whether the Evolution panel is on screen: wanted, and the window has room for it.
+    private var panelShown: Bool { showingPanel && panelFits }
+
+    /// The Evolution panel is the system inspector, so it slides in and out. A window too
+    /// narrow for it hides it without forgetting it was wanted.
+    private var panelPresented: Binding<Bool> {
+        Binding(get: { panelShown }, set: { setPanel($0) })
+    }
+
+    /// Shows or hides the Evolution panel. Asking for it in a window too narrow for it
+    /// widens the window (see PaneLayout).
+    private func setPanel(_ show: Bool) {
+        guard show != panelShown else { return }
+        if show != showingPanel {
+            withAnimation(Theme.Motion.pane(reduceMotion)) { showingPanel = show }
+        }
+        if show { DispatchQueue.main.async { PaneLayout.makeRoom() } }
+    }
+
+    @ViewBuilder private func sheetContent(_ sheet: PageView) -> some View {
+        switch sheet {
+        case .text:
+            EmptyView()
+        case .preview:
+            MarkdownPreview(title: document.title, markdown: document.content,
+                            proseStyle: proseStyle, margin: pageStyle.margin,
+                            startAt: readingPosition,
+                            onAppear: { sheetTextViews.register($0, as: .preview) },
+                            onClose: { show(.text) })
+        case .trace:
+            TraceView(document: document, precomputed: engine.traceChanges,
+                      proseStyle: proseStyle, margin: pageStyle.margin,
+                      markdownStyling: markdownStyling,
+                      startAt: readingPosition,
+                      onAppear: { sheetTextViews.register($0, as: .trace) },
+                      onClose: { show(.text) },
+                      onSaveSnapshot: { show(.text); engine.openReview() })
+        }
     }
 
     /// Switches the page. Leaving the text drops selections and pending keys; coming back
-    /// gives the keyboard back to it.
+    /// gives the keyboard back to it. The paper follows on its own (turnPage).
     private func show(_ view: PageView) {
         guard view != pageView else { return }
-        if pageView == .text { engine.prepareForPreview() }
+        // Where the writer is reading now; the view they are going to opens there.
+        let position = pageView == .text
+            ? (engine.buffer as? NSTextView)?.readingPosition()
+            : sheetTextViews.readingPosition(in: pageView)
+        if let position { readingPosition = position }
+        // The draft is under the sheets the whole time: put it there straight away, ready
+        // for when the sheet lifts off.
+        if view == .text, let position { (engine.buffer as? NSTextView)?.scroll(to: position) }
+        if pageView == .text {
+            engine.prepareForPreview()
+            // Keys wait for the sheet rather than reaching the text it is covering.
+            NSApp.keyWindow?.makeFirstResponder(nil)
+        }
         pageView = view
+        turning?.cancel()
+        turning = Task { await turnPage(to: view) }
         if view == .text { DispatchQueue.main.async { engine.focusEditor() } }
     }
+
+    /// Paper, then print (Theme.Motion). Every step is an explicit opacity or position, so
+    /// each one animates, the text views on the sheets included:
+    /// 1. the ink on the top sheet fades;
+    /// 2. back to the draft, the sheet slides off; otherwise a blank sheet slides over;
+    /// 3. the new sheet's text is set while the sheet is blank and still, then inks in.
+    /// Under Reduce Motion each sheet fades in or out whole. A newer switch takes over from
+    /// wherever the paper is.
+    private func turnPage(to view: PageView) async {
+        let motion = Theme.Motion.self
+        let reduce = reduceMotion
+
+        if !reduce, let top = sheets.last, top.inked {
+            withAnimation(.easeIn(duration: motion.inkOut)) { update(top.view) { $0.inked = false } }
+            guard await pause(motion.inkOut) else { return }
+        }
+
+        if view == .text {
+            let duration = reduce ? motion.fade : motion.slideOut
+            withAnimation(reduce ? .easeIn(duration: duration) : .easeInOut(duration: duration)) {
+                for index in sheets.indices { sheets[index].down = false }
+            }
+            guard await pause(duration) else { return }
+            withoutAnimation { sheets.removeAll { !$0.down } }
+            return
+        }
+
+        if sheets.last?.view != view || sheets.last?.down == false {
+            withoutAnimation {
+                sheets.removeAll { $0.view == view }
+                sheets.append(PaperState(view: view, inkLoaded: reduce, inked: reduce))
+            }
+            guard await pause(motion.frame) else { return }   // laid out off the page first
+            let duration = reduce ? motion.fade : motion.slideIn
+            withAnimation(.easeOut(duration: duration)) { update(view) { $0.down = true } }
+            guard await pause(reduce ? duration : duration + motion.settle) else { return }
+            withoutAnimation { sheets.removeAll { $0.view != view } }   // covered now
+        }
+        guard !reduce else { return }
+
+        withoutAnimation { update(view) { $0.inkLoaded = true } }   // set, still invisible
+        guard await pause(motion.frame) else { return }
+        withAnimation(.easeOut(duration: motion.inkIn)) { update(view) { $0.inked = true } }
+    }
+
+    private func update(_ view: PageView, _ change: (inout PaperState) -> Void) {
+        if let index = sheets.firstIndex(where: { $0.view == view }) { change(&sheets[index]) }
+    }
+
+    private func pause(_ seconds: Double) async -> Bool {
+        try? await Task.sleep(for: .seconds(seconds))
+        return !Task.isCancelled
+    }
+
 
     private var snapshotInfo: String {
         guard let latest = document.latestSnapshot else { return "No snapshots yet" }
@@ -236,6 +389,43 @@ struct EditorView: View {
     }
 }
 
+// MARK: - Paper
+
+/// Where one sheet is in its journey onto the draft and off again.
+private struct PaperState: Identifiable {
+    let view: PageView
+    /// On the page (false: off to the trailing side, or faded under Reduce Motion).
+    var down = false
+    /// Its text is set (still invisible until inked).
+    var inkLoaded = false
+    var inked = false
+
+    var id: PageView { view }
+}
+
+/// A sheet laid over the draft: blank paper first, then its text inked in. Only the paper
+/// casts a shadow, so the shadow shows on the sheet's edge while it slides and is clipped
+/// away once the sheet is down.
+private struct PaperSheet<Content: View>: View {
+    let paper: Color
+    /// Tracing paper: the draft under it shows through until its own text inks in.
+    let translucent: Bool
+    let inkLoaded: Bool
+    let inked: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            paper
+                .opacity(translucent ? Theme.Motion.tracingPaperOpacity : 1)
+                .shadow(color: .black.opacity(0.14), radius: 10, x: -3, y: 0)
+            if inkLoaded {
+                content().opacity(inked ? 1 : 0)
+            }
+        }
+    }
+}
+
 // MARK: - The title
 
 /// The title as a running head, lined up with the text column, quiet enough not to
@@ -244,6 +434,9 @@ struct EditorView: View {
 /// cancels.
 struct PageTitle: View {
     @ObservedObject var document: Document
+    let family: Theme.ProseStyle.Family
+    /// The page's margin share (Settings ▸ Margins), so the title lines up with the text.
+    let margin: Double
     let isEditing: Bool
     let onBegin: () -> Void
     let onCommit: (String) -> Void
@@ -252,7 +445,8 @@ struct PageTitle: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
 
-    private var font: Font { .custom("Charter", size: Theme.TextSize.subheading.rawValue).italic() }
+    /// Follows the prose face (Settings ▸ Font).
+    private var font: Font { family.swiftUIFont(size: Theme.TextSize.subheading.rawValue).italic() }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -286,13 +480,28 @@ struct PageTitle: View {
                     }
             }
         }
-        .frame(maxWidth: Theme.measure - 10, alignment: .leading)
-        // Lined up with the text: the editor's gutter plus its 5 pt line padding (an optical
-        // offset, not a spacing step).
-        .padding(.horizontal, Theme.gutter + 5)
-        .padding(.top, 24)
-        .frame(maxWidth: .infinity)
+        .runningHead(margin: margin)
     }
+}
+
+/// The running head's place on the page: lined up with the text (the page's margin plus
+/// the text's 5 pt line padding, an optical offset rather than a spacing step), 24 pt from
+/// the top. Draft and Trace both use it, so their heads sit in exactly the same place.
+private struct RunningHeadFrame: ViewModifier {
+    let margin: Double
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.Margins.side(forWidth: width, share: margin) + 5)
+            .padding(.top, 24)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+extension View {
+    func runningHead(margin: Double) -> some View { modifier(RunningHeadFrame(margin: margin)) }
 }
 
 // MARK: - Operator help
