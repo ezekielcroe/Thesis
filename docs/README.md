@@ -26,7 +26,8 @@ Vim-style modes, and Thesis keeps a record of how the text changed and why.
   `.thesis` archive with full history, and the evolution log as a document.
 
 [TUTORIAL.md](TUTORIAL.md) walks through everything and has the full key reference.
-In the app, `:help` shows a quick reference.
+In the app, Help ▸ Practice adds a document of short lessons to the library, and `:help` shows a
+quick reference.
 
 ## Building
 
@@ -46,7 +47,7 @@ in a temporary folder.
 
 | Folder | What's in it |
 |---|---|
-| `Thesis/Model` | `Document` (text, versions, darlings, notes, reasons), `Snapshot`, `Note`, `Reason` (how a reason stays with its change), `Timeline` (what History lists, and in what order), `Library` (shelves and projects) |
+| `Thesis/Model` | `Document` (text, versions, darlings, notes, reasons), `Snapshot`, `Note`, `Reason` (how a reason stays with its change), `Timeline` (what History lists, and in what order), `Library` (shelves and projects), `Practice` (the document of lessons in the Help menu) |
 | `Thesis/Core` | Pure logic with no UI: splitting text into units (`TextUnits`), the sentence diff (`ProseDiff`) and what each change says beside the text (`ChangeWording`), statistics, Markdown handling, import and export formats |
 | `Thesis/Editor` | `EditorEngine` (the modal grammar, testable without AppKit through `TextBuffer`), the `NSTextView` that holds the text, the editor screen, Markdown styling, and the right margin: `Margin` (what is in it, which change is open and what is being written, no views) and `MarginHost` (puts it in the text view). `EditorToolbar` is the toolbar, `StatisticsFocus` what Statistics is about, and `HeldPlace` keeps the reader's place when the page changes size. `Command` is the one list of commands that the command line, the menu bar, the tooltips and the key reference are made from; `CommandSuggestions` is what is offered while one is typed, and `EditorMenu` carries a menu choice to the editor on screen. `ChangeMarkView` draws the left margin's marks and finds the one under a click |
 | `Thesis/Snapshots` | When automatic versions are kept |
@@ -60,6 +61,10 @@ libraries saved earlier still open. A version the writer saves has a name; an au
 
 To add a command, give it a case in `Thesis/Editor/Command.swift` and place it in `Thesis/Views/Menus.swift`.
 `CommandTests` fails if a command is missing from the menu bar or takes a shortcut already in use.
+
+To change a lesson in Help ▸ Practice, edit the text in `Thesis/Model/Practice.swift` and the same step
+in `PracticeTests`, which follows the lessons key by key and fails if one asks for something the editor
+doesn't do.
 
 The whole library is stored as one JSON file,
 `~/Library/Containers/GeekyZeke.Thesis/Data/Library/Application Support/Thesis/documents.json`,

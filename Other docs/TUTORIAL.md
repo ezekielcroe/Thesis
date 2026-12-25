@@ -8,6 +8,10 @@ This tutorial goes from your first document to revising, reviewing history, form
 Markdown, analysing your prose and exporting it. Each part builds on the last, but you can
 jump to any section. A full key reference is at the end.
 
+If you would sooner learn at the keyboard, choose **Help ▸ Practice** in the app. It adds a document
+called "Practice" to your library: eight short lessons that you follow by editing the page they are on.
+Nothing you do there touches your other writing.
+
 **Contents**
 
 1. [The idea in one minute](#1-the-idea-in-one-minute)
@@ -93,7 +97,7 @@ you switch documents or quit. There is no "Save" to remember. (⌘S does somethi
 ## 3. Writing: Insert mode
 
 In Insert mode Thesis is an ordinary text editor. Type, use the arrow keys, click with the mouse,
-select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual.
+select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual, except that code isn't checked for spelling.
 
 When you've finished a stretch of writing, press **ESC**. The caret becomes a block and you're in
 Normal mode.

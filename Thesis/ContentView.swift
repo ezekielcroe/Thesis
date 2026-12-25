@@ -42,7 +42,8 @@ struct ContentView: View {
                         // (Object identity, not `id`: an import can replace a document in place.)
                         .id(ObjectIdentifier(document))
                 } else {
-                    EmptyStateView(onNewDocument: { documentManager.createNewDocument() })
+                    EmptyStateView(onNewDocument: { documentManager.createNewDocument() },
+                                   onPractice: { documentManager.openPractice() })
                 }
             }
         }
@@ -483,6 +484,7 @@ enum SaveFailureAlert {
 
 struct EmptyStateView: View {
     let onNewDocument: () -> Void
+    let onPractice: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -499,9 +501,13 @@ struct EmptyStateView: View {
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                 Button("Open or Import…") { Exporter.showOpenPanel(into: DocumentManager.shared) }
+                Button(Practice.title, action: onPractice)
             }
             .controlSize(.large)
             .padding(.top, 8)
+            Text("Practice is a document that teaches the keys as you edit it.")
+                .font(.ui(.body))
+                .foregroundColor(.secondary)
         }
         .frame(maxWidth: 440, alignment: .leading)
         .padding(40)

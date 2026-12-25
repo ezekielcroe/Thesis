@@ -51,7 +51,10 @@ struct ThesisCommands: Commands {
             Divider()
             items([.addNote, .nextNote, .previousNote])
         }
-        CommandGroup(replacing: .help) { KeysItem() }
+        CommandGroup(replacing: .help) {
+            Button(Practice.title) { documentManager.openPractice() }
+            KeysItem()
+        }
     }
 
     private func items(_ commands: [Command]) -> some View {
