@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thesis: overhaul mockup</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --desk: #e4e5e7; --page: #ffffff; --pane: #f3f3f4; --ink: #1d1d1f; --soft: #62646a;
+  --faint: #8b8d93; --line: rgba(0,0,0,.12); --accent: #0a63d8; --unit: rgba(10,99,216,.10);
+  --caret: rgba(10,99,216,.38); --added: #23893b; --cut: #cf3127;
+  --ui: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --prose: Charter, "Iowan Old Style", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #0f1011; --page: #1e1e1f; --pane: #29292b; --ink: #e9e9ea; --soft: #a5a7ad;
+    --faint: #85878d; --line: rgba(255,255,255,.14); --accent: #5ea2ff; --unit: rgba(94,162,255,.15);
+    --caret: rgba(94,162,255,.45); --added: #4cc26a; --cut: #ff7268;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px 48px; background: var(--desk); color: var(--ink); font: 13px/1.5 var(--ui); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The switcher sits outside the app */
+.switch { max-width: 1240px; margin: 0 auto 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.switch button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); cursor: pointer; }
+.switch button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 500; }
+.caption { max-width: 1240px; min-height: 48px; margin: 0 auto 16px; font-size: 15px; }
+
+/* Window */
+.win { max-width: 1240px; height: clamp(480px, calc(100vh - 172px), 780px); margin: 0 auto; display: grid; grid-template: 48px minmax(0,1fr) 32px / 220px minmax(0,1fr) auto;
+  background: var(--page); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.side { grid-area: 1 / 1 / -1 / auto; background: var(--pane); border-right: 1px solid var(--line); padding: 16px 8px; }
+.lights { display: flex; gap: 8px; padding: 0 8px 24px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+.side p { margin: 0; padding: 4px 8px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side .group { font-weight: 600; color: var(--soft); }
+.side .doc { padding-left: 24px; }
+.side .here { background: var(--line); }
+.bar { grid-area: 1 / 2 / auto / -1; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.bar span { padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; }
+.bar span.on { background: var(--unit); border-color: var(--accent); }
+.bar .gap { width: 1px; height: 16px; padding: 0; background: var(--line); }
+
+/* Page: marks | text | margin */
+.page { grid-area: 2 / 2; position: relative; overflow: auto; padding: 24px 24px 96px; }
+.row { display: grid; grid-template-columns: 8px minmax(0, 34em) 232px; column-gap: 24px; justify-content: center; font: 17px/1.6 var(--prose); margin-bottom: 8px; }
+.row > * { min-width: 0; }
+.row p, .row h2, .row h3 { grid-column: 2; margin: 0; }
+.row h2 { font-size: 26px; line-height: 1.25; margin: 8px 0; }
+.row h3 { font-size: 20px; line-height: 1.25; margin: 16px 0 4px; }
+.row h2 i, .row h3 i { font-style: normal; color: var(--faint); font-weight: 400; }
+.running { font-style: italic; font-size: 15px; color: var(--soft); }
+.mark { grid-column: 1; grid-row: 1; width: 4px; border-radius: 2px; margin: 4px 0; transition: opacity .15s; }
+.mark.added { background: var(--added); }
+.mark.reworded { background: var(--faint); }
+.mark.moved { border: 1px solid var(--faint); }
+.mark.cutmark { height: 0; width: 0; border-radius: 0; border: 5px solid transparent; border-left: 8px solid var(--cut); align-self: end; }
+del, ins { text-decoration-thickness: 1.5px; }
+del { display: none; color: var(--soft); text-decoration-color: var(--cut); }
+ins { text-decoration: none; }
+.noted { text-decoration: underline dotted var(--soft); text-underline-offset: 4px; }
+
+/* The right margin: absolutely placed, so the text never moves */
+.margin { grid-column: 3; grid-row: 1; position: relative; font: 12px/1.45 var(--ui); transition: opacity .15s; }
+.entry { position: absolute; top: 4px; left: 0; width: 232px; }
+.entry b { display: block; font-weight: 500; color: var(--soft); }
+.entry.focus { display: none; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); z-index: 2; }
+.entry label { display: block; margin: 8px 0 4px; color: var(--soft); }
+.field { display: block; width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); }
+.keys { margin-top: 8px; color: var(--soft); }
+kbd { font: 600 12px var(--mono); }
+
+/* Status line, and what grows out of it */
+.status { grid-area: 3 / 2 / auto / -1; display: flex; gap: 16px; align-items: center; padding: 0 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.status strong { color: var(--ink); font-weight: 500; }
+.status .end { margin-left: auto; }
+.tray { display: none; position: absolute; z-index: 3; left: 220px; right: 0; bottom: 32px; padding: 16px; background: var(--pane); border-top: 1px solid var(--line); }
+.win { position: relative; }
+.commands div { display: grid; grid-template-columns: 160px minmax(0,1fr) auto; gap: 16px; padding: 4px 8px; border-radius: 6px; }
+.commands div:first-child { background: var(--unit); }
+.commands span { color: var(--soft); }
+.save { grid-template-columns: 1fr 2fr auto; gap: 16px; align-items: end; }
+.save label { color: var(--soft); font-size: 12px; }
+.save .field { margin-top: 4px; font-size: 13px; }
+.primary { padding: 4px 12px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 500; }
+@media (prefers-color-scheme: dark) { .primary { color: #0b1a30; } }
+
+/* History */
+.history { grid-area: 2 / 3; display: none; width: 288px; background: var(--pane); border-left: 1px solid var(--line); padding: 16px; overflow: auto; font-size: 12px; }
+.history h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.ver { padding: 12px 0; border-top: 1px solid var(--line); }
+.ver b { font-size: 13px; font-weight: 600; }
+.ver time, .ver p { color: var(--soft); }
+.ver p { margin: 4px 0 0; }
+.ver.sel { margin: 0 -8px; padding: 12px 8px; background: var(--unit); border-radius: 8px; border-top-color: transparent; }
+.ver a { color: var(--accent); }
+.ver q { display: block; margin-top: 4px; font: 14px/1.45 var(--prose); quotes: none; }
+
+/* States */
+[data-state="write"] .mark, [data-state="write"] .margin { opacity: 0; }
+[data-state="write"] .typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.2em; background: var(--accent); }
+[data-state="revise"] .unit, [data-state="verb"] .unit, [data-state="command"] .unit { background: var(--unit); border-radius: 3px; box-shadow: 0 0 0 2px var(--unit); }
+[data-state="revise"] .cur, [data-state="verb"] .cur, [data-state="command"] .cur { background: var(--caret); border-radius: 2px; }
+.entry .was { margin-top: 4px; font: 14px/1.45 var(--prose); }
+.entry .was del { display: inline; }
+[data-state="revise"] .ask { top: 120px !important; }
+[data-state="revise"] .p2 ins { text-decoration: underline var(--added); text-underline-offset: 4px; }
+[data-state="revise"] .entry.focus { display: block; }
+[data-state="command"] .commands { display: block; }
+[data-state="save"] .save { display: grid; }
+[data-state="history"] .history { display: block; }
+[data-state="history"] .margin { display: none; }
+[data-state="history"] .row { grid-template-columns: 8px minmax(0, 34em); }
+[data-state="history"] del { display: inline; }
+[data-state="history"] ins { text-decoration: underline var(--added); text-underline-offset: 4px; }
+[data-state="history"] .shifted { text-decoration: underline dashed var(--soft); text-underline-offset: 4px; }
+
+@media (max-width: 1100px) { .side { display: none; } .win { grid-template-columns: 0 minmax(0,1fr) auto; } .tray { left: 0; } }
+@media (max-width: 860px) {
+  .row { grid-template-columns: 8px minmax(0, 34em); column-gap: 16px; }
+  .margin { grid-column: 2; grid-row: 2; height: 0; }
+  .entry:not(.focus) { display: none; }
+  .history { width: 240px; }
+  .save { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) { .ext { display: none; } .status { gap: 12px; } [data-state="history"] .history { position: absolute; inset: 48px 0 32px; width: 100%; z-index: 3; } .commands div { grid-template-columns: 120px minmax(0,1fr); } .commands div span:last-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<nav class="switch" aria-label="Mockup states"></nav>
+<p class="caption" aria-live="polite"></p>
+
+<main class="win" data-state="revise">
+  <aside class="side">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <p class="group">Thesis</p>
+    <p class="doc">Introduction</p>
+    <p class="doc here">Chapter 1: Attention as instrument</p>
+    <p class="doc">Chapter 2: The long sentence</p>
+    <p class="group">Essays</p>
+    <p class="doc">On rereading</p>
+  </aside>
+
+  <header class="bar">
+    <span id="tChanges">Changes</span><span>Preview</span><span class="gap"></span>
+    <span id="tHistory">History</span><span aria-label="More">⋯</span>
+  </header>
+
+  <section class="page" tabindex="0" aria-label="The page">
+    <div class="row"><p class="running">Chapter 1: Attention as instrument</p></div>
+    <div class="row"><h2><i>#</i> Attention as a narrative instrument</h2></div>
+    <div class="row">
+      <span class="mark moved"></span>
+      <p><span class="shifted">This chapter argues that the shift is best read as a change in the economics of attention.</span></p>
+      <div class="margin"><div class="entry"><b>Moved, why</b>Claim first, so the examples read as evidence.</div></div>
+    </div>
+    <div class="row p2">
+      <span class="mark reworded"></span>
+      <p>Novelists have always rationed the reader’s attention. <span class="unit"><span class="cur">W</span>hat changes across the nineteenth century is <del>the amount of detail a novel carries</del> <ins>who is assumed to be doing the noticing</ins>.</span></p>
+      <div class="margin"><div class="entry focus">
+        <b>Reworded, change 2 of 4</b>
+        <div class="was"><del>the amount of detail a novel carries</del></div>
+        <label for="why">Why</label>
+        <input id="why" class="field" value="The claim is about who notices.">
+        <div class="keys"><kbd>↩</kbd> keep &nbsp; <kbd>&gt;</kbd> next change</div>
+      </div></div>
+    </div>
+    <div class="row">
+      <span class="mark cutmark"></span>
+      <p>In Eliot’s provincial scenes, noticing is a moral act: to see a neighbour clearly is already to have begun to forgive her. The narrator models a patience <span class="noted">the characters rarely manage</span>. <del>There is a well-known anecdote about Eliot refusing to cut a single paragraph of Middlemarch.</del></p>
+      <div class="margin"><div class="entry ask" style="top:64px"><b>Question</b>Is this fair to Gaskell? Check the Cranford chapter.</div></div>
+    </div>
+    <div class="row"><p>James inherits the method and turns it inward. His centres of consciousness notice too much, and the drama lies in what they decline to name.</p></div>
+    <div class="row"><h3><i>##</i> A note on method</h3></div>
+    <div class="row">
+      <span class="mark added"></span>
+      <p>I treat attention as something a text distributes, measurable in the space and syntax it gives to each object. <ins class="typing">The reader’s own faculties are left to psychology.</ins></p>
+      <div class="margin"><div class="entry"><b>To do</b>Cite the sentence-length table from the appendix.</div></div>
+    </div>
+  </section>
+
+  <aside class="history" aria-label="History">
+    <h4>History</h4>
+    <div class="ver"><b>Now</b><p>4 changes, 2 explained</p></div>
+    <div class="ver sel"><b>Argument stated</b> <time>18 Dec</time><p>Realised the claim is about who notices.</p><p>The page shows what changed since this version. <a>Restore This Version</a></p></div>
+    <div class="ver"><b>Darling</b> <time>cut 19 Dec</time><q>There is a well-known anecdote about Eliot refusing to cut a single paragraph of Middlemarch.</q><p><a>Put Back</a></p></div>
+    <div class="ver"><b>First full draft</b> <time>24 Nov</time><p>1 change</p></div>
+  </aside>
+
+  <div class="tray commands" role="listbox" aria-label="Commands">
+    <div role="option"><kbd>:save</kbd><span>Save a version, with a name</span><span>⌘S</span></div>
+    <div role="option"><kbd>:stats</kbd><span>Sentence lengths, rhythm and repeated words</span><span>⇧⌘I</span></div>
+    <div role="option"><kbd>:settings</kbd><span>Type, margins and automatic versions</span><span>⌘,</span></div>
+  </div>
+  <div class="tray save">
+    <label>Version name<input class="field" value="Second draft"></label>
+    <label>What changed in your thinking (optional)<input class="field" value=""></label>
+    <button class="primary" type="button">Save Version ⌘↩</button>
+  </div>
+
+  <footer class="status"></footer>
+</main>
+
+<script>
+const states = {
+  write: ["Write", "Insert mode. The marks and the margin fade out, leaving the text and a bar caret.",
+    "<strong>Insert</strong><span class='end'>131 words</span>"],
+  revise: ["Revise", "Normal mode. The sentence your keys act on is tinted. Pressing > lands on a change, underlines the new words, and opens the old wording and its “why” in the margin. The text itself never moves.",
+    "<strong>Normal</strong><span>Change 2 of 4 since “Argument stated”</span><span class='end'>131 words</span>"],
+  verb: ["After d", "After a verb, the status line lists the objects and how much each would take.",
+    "<strong>Delete…</strong><span><kbd>w</kbd> word</span><span><kbd>c</kbd> clause<span class='ext'>, 15 words</span></span><span><kbd>s</kbd> sentence<span class='ext'>, 15 words</span></span><span><kbd>p</kbd> paragraph<span class='ext'>, 22 words</span></span><span class='end'><kbd>esc</kbd> cancel</span>"],
+  command: ["Command line", "Typing : lists matching commands with their shortcuts, so the list teaches them.",
+    "<strong><kbd>:s</kbd></strong><span class='end'><kbd>↑↓</kbd> choose &nbsp; <kbd>↩</kbd> run</span>"],
+  save: ["Save a version", "⌘S opens a strip under the page with two fields. The text and margin stay readable and scrollable above it.",
+    "<strong>Save Version</strong><span>4 changes, 2 explained</span><span class='end'><kbd>esc</kbd> back to the text</span>"],
+  history: ["Look back", "History is one timeline of versions and darlings. Choosing a version shows, on the page itself, what changed since then.",
+    "<strong>Comparing</strong><span>“Argument stated”, 18 Dec, with now</span><span class='end'><kbd>esc</kbd> back to the text</span>"]
+};
+const win = document.querySelector(".win"), nav = document.querySelector(".switch");
+function show(key) {
+  win.dataset.state = key;
+  document.querySelector(".caption").textContent = states[key][1];
+  document.querySelector(".status").innerHTML = states[key][2];
+  document.getElementById("tChanges").className = key === "history" ? "on" : "";
+  document.getElementById("tHistory").className = key === "history" ? "on" : "";
+  for (const b of nav.children) b.setAttribute("aria-pressed", b.dataset.key === key);
+}
+for (const [key, [label]] of Object.entries(states)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.key = key; b.textContent = label; b.onclick = () => show(key);
+  nav.append(b);
+}
+show(location.hash.slice(1) in states ? location.hash.slice(1) : "revise");
+</script>
+</body>
+</html>

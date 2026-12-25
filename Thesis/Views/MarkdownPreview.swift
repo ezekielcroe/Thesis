@@ -17,6 +17,8 @@ struct MarkdownPreview: NSViewRepresentable {
     var startAt: ReadingPosition?
     /// Hands over the text view, so the page can ask where the writer is reading.
     var onAppear: (NSTextView) -> Void = { _ in }
+    /// It is in the window, and can take the keyboard.
+    var onArrive: () -> Void = {}
     let onClose: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -48,11 +50,7 @@ struct MarkdownPreview: NSViewRepresentable {
         scrollView.documentView = textView
         render(into: textView)
         onAppear(textView)
-        let start = startAt
-        DispatchQueue.main.async {
-            if let start { textView.scroll(to: start) }
-            textView.window?.makeFirstResponder(textView)
-        }
+        textView.arrives(at: startAt, then: onArrive)
         return scrollView
     }
 
@@ -82,16 +80,50 @@ final class PreviewTextView: NSTextView {
     var renderedMarkdown = ""
     var renderedStyle: Theme.ProseStyle?
     private var pendingG = false
+    private var arrival: (() -> Void)?
+
+    /// Once it is in the window, scrolls to where the writer was reading.
+    func arrives(at position: ReadingPosition?, then done: @escaping () -> Void) {
+        arrival = { [weak self] in
+            if let position { self?.scroll(to: position) }
+            done()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, let arrival else { return }
+        self.arrival = nil
+        DispatchQueue.main.async(execute: arrival)      // laid out by then
+    }
 
     /// The margin share, the same as the editor's.
     var marginShare: Double = Theme.Margins.current {
-        didSet { if marginShare != oldValue { layOutColumn() } }
+        didSet { if marginShare != oldValue { heldPlace.hold(in: self) { layOutColumn() } } }
     }
+
+    private let heldPlace = HeldPlace()
 
     /// The same centred column as the editor.
     override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        layOutColumn()
+        guard newSize.width != frame.width else {
+            return heldPlace.holdHeight(in: self) { super.setFrameSize(newSize) }
+        }
+        heldPlace.hold(in: self) {
+            super.setFrameSize(newSize)
+            layOutColumn()
+        }
+    }
+
+    /// The page starts at the top of its scroll view. NSTextView moves itself up by half of any
+    /// change to its top inset, which would leave the text too close to the title.
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(.zero)
+    }
+
+    /// NSTextView scrolls once more when a resize ends.
+    override func viewDidEndLiveResize() {
+        heldPlace.hold(in: self) { super.viewDidEndLiveResize() }
     }
 
     private func layOutColumn() {

@@ -48,7 +48,7 @@ enum Theme {
 
     /// The page the text sits on (L0).
     static let page = NSColor.textBackgroundColor
-    /// Side panes: the Evolution panel and the like (L1). One neutral step from the page,
+    /// Side panes: the History panel and the like (L1). One neutral step from the page,
     /// derived from the system's own text background and label colour, so it follows light
     /// and dark. (The system window background is too close to white to read as a step.)
     static let pane = NSColor(name: nil) { appearance in
@@ -64,17 +64,29 @@ enum Theme {
     static let hairline = NSColor.separatorColor
     /// The only interactive colour: buttons, links, selection, focus, the caret.
     static let accent = NSColor.controlAccentColor
+    /// The sentence Normal-mode keys act on: a wash of the accent, paler than a selection and
+    /// than the caret on top of it. Stronger when the Mac is set to increase contrast.
+    static let unit = NSColor(name: nil) { appearance in
+        let strength: CGFloat
+        switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
+                                           .accessibilityHighContrastDarkAqua]) {
+        case .darkAqua: strength = 0.18
+        case .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua: strength = 0.3
+        default: strength = 0.1
+        }
+        return accent.withAlphaComponent(strength)
+    }
     /// Data colour: text added since the last named snapshot. Always with an underline or a
     /// mark's shape.
     static let added = NSColor.systemGreen
     /// Data colour: text cut. Always with a strikethrough or a mark's shape.
     static let cut = NSColor.systemRed
-    /// The Trace view's page: a slightly cooler, darker sheet, so a comparison never passes
+    /// The Changes page: slightly cooler and darker than the draft, so a comparison never passes
     /// for the editable text.
-    static let tracePage = dynamic(light: 0xF2F3F5, dark: 0x26292C)
-    /// Unchanged text in the Trace view: faded "under the paper" as far as legibility allows,
-    /// still above 4.5:1 against `tracePage` (about 4.6:1 light, 4.9:1 dark).
-    static let traceFaded = dynamic(light: 0x6A6E72, dark: 0x919599)
+    static let changesPage = dynamic(light: 0xF2F3F5, dark: 0x26292C)
+    /// Unchanged text on the Changes page: faded as far as legibility allows,
+    /// still above 4.5:1 against `changesPage` (about 4.6:1 light, 4.9:1 dark).
+    static let unchanged = dynamic(light: 0x6A6E72, dark: 0x919599)
 
     // MARK: - Type
 
@@ -102,7 +114,7 @@ enum Theme {
 
     /// Settings ▸ Margins: the space either side of the text, as a share of the page's
     /// width. The page runs between the window's edges, or between the panes when the
-    /// Library or the Evolution panel is open, so the text stays centred in what is left.
+    /// Library or the History panel is open, so the text stays centred in what is left.
     enum Margins {
         static let key = "pageMargin"
         static let defaultValue = 0.2
@@ -124,7 +136,7 @@ enum Theme {
     }
 
     /// The face, size and margins of the page, as Settings has them now. Every view of the
-    /// page (Text, Trace, Preview) is set from one of these.
+    /// page (Draft, Changes, Preview) is set from one of these.
     struct PageStyle: Equatable {
         var prose: ProseStyle
         var margin: Double
@@ -132,7 +144,7 @@ enum Theme {
         static var current: PageStyle { PageStyle(prose: .current, margin: Margins.current) }
     }
 
-    /// The face and size prose is set in: the same in Text, Preview, Trace and exports, so
+    /// The face and size prose is set in: the same in Draft, Changes, Preview and exports, so
     /// switching between them never changes the type.
     struct ProseStyle: Hashable {
         var family: Family
@@ -234,37 +246,30 @@ enum Theme {
 
     /// The app's motion, in one place. Only position and opacity move; arrivals ease out,
     /// departures ease in. Under Reduce Motion, things that would move only fade, and rows
-    /// that would push others aside change instantly. Durations stay within 100–300 ms,
-    /// except the one signature moment below.
+    /// that would push others aside change instantly. Nothing takes longer than 300 ms.
     ///
-    /// The paper layering when the page switches. Trace is a sheet of tracing paper and
-    /// Preview a printed sheet: a blank sheet slides in over the draft from the trailing
-    /// edge, settles, then its text inks in. Going back, the ink fades, then the sheet
-    /// slides off. The text itself never moves. Switching views is a deliberate act, not
-    /// something done mid-sentence, so this is slower than the rest of the app (about
-    /// 0.8 s each way) to be seen as two steps. Everything else stays quiet.
+    /// Changes marks the page in place, so it only fades in and out over the draft. Preview is a
+    /// printed sheet: it slides in blank from the trailing edge, then its text inks in. Going
+    /// back, the ink fades and the sheet slides off. The draft itself never moves.
     enum Motion {
-        /// A blank sheet sliding in over the page.
-        static let slideIn: Double = 0.4
-        /// The sheet resting, blank, before its text inks in.
-        static let settle: Double = 0.08
-        /// The sheet's text inking in.
-        static let inkIn: Double = 0.32
-        /// The sheet's text fading before the sheet leaves.
-        static let inkOut: Double = 0.24
-        /// A blank sheet sliding off.
-        static let slideOut: Double = 0.42
+        /// The preview's sheet sliding in over the page, blank.
+        static let slideIn: Double = 0.18
+        /// Its text inking in.
+        static let inkIn: Double = 0.08
+        /// Its text fading before the sheet leaves.
+        static let inkOut: Double = 0.06
+        /// The sheet sliding off, blank.
+        static let slideOut: Double = 0.2
         /// One frame: time for a view to be laid out before it starts to move.
         static let frame: Double = 0.017
-        /// Tracing paper lets the text under it show through until its own text inks in.
-        static let tracingPaperOpacity: Double = 0.85
-        /// Cross-fades: tabs, hints, confirmations.
+        /// Cross-fades: the Changes page, hints, confirmations.
         static let fade: Double = 0.15
         /// Rows opening and closing (disclosures, library groups).
         static let disclose: Double = 0.2
 
-        /// How long a verb waits before its help appears, so fluent typing never flashes it.
-        static let operatorHelpDelay: Duration = .milliseconds(400)
+        /// How long a verb or `:` waits before what can follow it appears, so fluent typing never
+        /// flashes it.
+        static let hintDelay: Duration = .milliseconds(400)
 
         /// Rows opening or closing push the rows below them, so Reduce Motion makes it instant.
         static func disclosure(_ reduceMotion: Bool) -> Animation? {
@@ -304,7 +309,7 @@ extension Color {
     static let hairline = Color(nsColor: Theme.hairline)
     static let added = Color(nsColor: Theme.added)
     static let cut = Color(nsColor: Theme.cut)
-    static let tracePage = Color(nsColor: Theme.tracePage)
+    static let changesPage = Color(nsColor: Theme.changesPage)
 }
 
 extension Font {

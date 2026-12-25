@@ -45,17 +45,17 @@ enum EvolutionReport {
         out.append("# Evolution of “\(name)”")
         out.append("")
         out.append("*Exported \(stamp(date)). "
-                   + "\(plural(named.count, "named snapshot")), \(plural(automaticCount, "automatic snapshot")), "
-                   + "\(plural(document.darlings.count, "darling")), \(plural(document.notes.count, "note")).*")
+                   + "\(plural(named.count, "version")), \(plural(automaticCount, "automatic version")), "
+                   + "\(plural(document.darlingsOutOfText.count, "darling")), \(plural(document.notes.count, "note")).*")
 
         // Summary
         out.append("")
         out.append("## Summary")
         out.append("")
         if named.isEmpty {
-            out.append("No named snapshots yet. Save one with ⌘S or `:w` to start the log.")
+            out.append("No saved versions yet. Save one with ⌘S or `:w` to start the log.")
         } else {
-            out.append("| # | Snapshot | Date | Words | Changes |")
+            out.append("| # | Version | Date | Words | Changes |")
             out.append("|---|---|---|---|---|")
             for (i, snapshot) in named.enumerated() {
                 let changes = document.changes(from: document.namedSnapshot(before: snapshot), to: snapshot)
@@ -65,7 +65,7 @@ enum EvolutionReport {
             let pending = document.changesSinceLastNamedSnapshot()
             if !pending.isEmpty {
                 let words = TextUnits(document.content).words.count
-                out.append("| | *Current text (not yet saved as a snapshot)* | | \(words) | \(summary(pending)) |")
+                out.append("| | *Current text (not yet saved as a version)* | | \(words) | \(summary(pending)) |")
             }
         }
 
@@ -75,7 +75,8 @@ enum EvolutionReport {
             out.append("## Timeline")
             for (i, snapshot) in named.enumerated() {
                 let previous = document.namedSnapshot(before: snapshot)
-                let changes = document.changes(from: previous, to: snapshot)
+                let settled = document.settledChanges(in: snapshot)
+                let changes = settled.changes
                 out.append("")
                 out.append("### \(i + 1). \(snapshot.name ?? "") — \(stamp(snapshot.timestamp))")
                 if !snapshot.note.isEmpty {
@@ -87,21 +88,27 @@ enum EvolutionReport {
                     let words = TextUnits(snapshot.content).words.count
                     out.append("The starting point: \(plural(words, "word")).")
                 } else if changes.isEmpty {
-                    out.append("No changes to the text since the previous snapshot.")
+                    out.append("No changes to the text since the previous version.")
                 } else {
                     out.append("**\(plural(changes.count, "change")):** \(summary(changes)).")
                     out.append("")
-                    out.append(contentsOf: changes.map { line(for: $0, in: document) })
+                    out.append(contentsOf: zip(changes, settled.reasons).map { line(for: $0, reason: $1) })
+                }
+                if !settled.undone.isEmpty {
+                    out.append("")
+                    out.append("**Changes since undone:**")
+                    out.append("")
+                    out.append(contentsOf: settled.undone.map { "- \(oneLine($0.quote))" + why($0.text) })
                 }
             }
             let pending = document.changesSinceLastNamedSnapshot()
             if !pending.isEmpty {
                 out.append("")
-                out.append("### Since “\(named.last?.name ?? "")” (not yet saved as a snapshot)")
+                out.append("### Since “\(named.last?.name ?? "")” (not yet saved as a version)")
                 out.append("")
                 out.append("**\(plural(pending.count, "change")):** \(summary(pending)).")
                 out.append("")
-                out.append(contentsOf: pending.map { line(for: $0, in: document) })
+                out.append(contentsOf: zip(pending, document.openReasons(for: pending)).map { line(for: $0, reason: $1) })
             }
         }
 
@@ -109,19 +116,17 @@ enum EvolutionReport {
         out.append("")
         out.append("## Darlings")
         out.append("")
-        if document.darlings.isEmpty {
+        if document.darlingsOutOfText.isEmpty {
             out.append("Nothing has been cut yet.")
         } else {
             out.append("Text cut or rewritten away, newest first.")
             out.append("")
-            for darling in document.darlings.reversed() {
+            for darling in document.darlingsOutOfText.reversed() {
                 var entry = "- “\(oneLine(darling.text))” — \(stamp(darling.cutAt))"
                 if let replacement = darling.replacedBy {
                     entry += "\n    - *Became:* “\(oneLine(replacement))”"
                 }
-                if let reason = document.reason(for: darling.fingerprint) {
-                    entry += "\n    - *Why:* \(oneLine(reason))"
-                }
+                entry += why(document.reason(for: darling))
                 out.append(entry)
             }
         }
@@ -152,7 +157,7 @@ enum EvolutionReport {
     // MARK: - Pieces
 
     /// One change as a list item, with its reason underneath if there is one.
-    static func line(for change: ProseChange, in document: Document) -> String {
+    static func line(for change: ProseChange, reason: String?) -> String {
         let body: String
         switch change.kind {
         case .added:
@@ -172,10 +177,11 @@ enum EvolutionReport {
         case .rewritten:
             body = "**Rewritten:** \(wrap(oneLine(change.before ?? ""), "~~")) → \(oneLine(change.after ?? ""))"
         }
-        if let reason = document.reason(for: change.fingerprint) {
-            return "- \(body)\n    - *Why:* \(oneLine(reason))"
-        }
-        return "- \(body)"
+        return "- \(body)" + why(reason)
+    }
+
+    private static func why(_ reason: String?) -> String {
+        reason.map { "\n    - *Why:* \(oneLine($0))" } ?? ""
     }
 
     static func summary(_ changes: [ProseChange]) -> String {

@@ -1,5 +1,7 @@
 // Snapshot.swift — Thesis
-// A saved version of a document's text, the darlings cut from it, and when snapshots are taken.
+// A document's text at a moment in time, the darlings cut from it, and when snapshots are taken.
+// The app calls these versions: a “version” is one the writer named, an “automatic version” any
+// other. The code and the files keep the older name, so that libraries go on opening.
 
 import Foundation
 
@@ -17,8 +19,16 @@ struct Snapshot: Identifiable, Codable, Equatable {
     /// The name of the snapshot an import starts with.
     nonisolated static let importedName = "Imported"
 
-    var displayName: String {
-        name ?? "Automatic snapshot, \(timestamp.formatted(date: .abbreviated, time: .shortened))"
+    /// What it is called in a sentence: “First draft”, or the automatic version from 3 Dec 2026
+    /// at 4:15 PM.
+    var reference: String {
+        name.map { "“\($0)”" }
+            ?? "the automatic version from \(timestamp.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    /// Whether the text has changed since this one, in the words used wherever the app says so.
+    func statement(isChanged: Bool) -> String {
+        "\(isChanged ? "Changes" : "No changes") since \(reference)"
     }
 
     init(content: String, name: String? = nil, note: String = "") {
@@ -48,6 +58,15 @@ struct Snapshot: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(name, forKey: .name)
         try c.encode(note, forKey: .note)
     }
+}
+
+/// What the writer has typed for their next named snapshot and not saved yet.
+struct SnapshotDraft: Codable, Equatable {
+    /// nil until they type one; a date and time is suggested.
+    var name: String?
+    var thinking = ""
+
+    var isEmpty: Bool { name == nil && thinking.isEmpty }
 }
 
 /// Text that was cut or rewritten away, kept so nothing the writer wrote is ever lost.
@@ -88,18 +107,18 @@ enum SnapshotTrigger: String, CaseIterable, Identifiable {
         switch self {
         case .pause: return "When I pause writing"
         case .interval: return "At regular intervals while I write"
-        case .manual: return "Only when I save one"
+        case .manual: return "Never"
         }
     }
 
     var detail: String {
         switch self {
         case .pause:
-            return "A snapshot is taken after a short break in typing, and when you switch documents or quit."
+            return "An automatic version is kept after a short break in typing, and when you switch documents or quit."
         case .interval:
-            return "A snapshot is taken on a fixed schedule while there are new changes, and when you switch documents or quit."
+            return "An automatic version is kept on a fixed schedule while there are new changes, and when you switch documents or quit."
         case .manual:
-            return "Nothing is captured automatically. Text you cut between saved snapshots won't reach Darlings."
+            return "No automatic versions are kept, so text you cut between the ones you save won't reach Darlings."
         }
     }
 }

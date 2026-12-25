@@ -13,7 +13,7 @@ enum MarkdownSettings {
     static let styleEditorKey = "markdown.styleEditor"
 }
 
-enum MarkdownSource {
+nonisolated enum MarkdownSource {
 
     enum LineKind: Equatable {
         case blank, fence, heading, quote, listItem, table, text

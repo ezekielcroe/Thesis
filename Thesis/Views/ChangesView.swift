@@ -1,16 +1,16 @@
-// TraceView.swift — Thesis
-// The Trace view: the text as if seen through tracing paper laid over the last named
-// snapshot. What hasn't changed sits faded underneath; new and moved words are in full
-// ink on top (underlined: solid for new, dashed for moved); cut words are struck through
-// where they used to be. Read-only, so the text can reflow freely; Esc goes back.
-// Opened from the Draft / Trace / Preview switch, ⇧⌘P, or :trace.
+// ChangesView.swift — Thesis
+// The Changes page: the text with what has changed since a snapshot marked on it, the last
+// named one or any the writer chooses in History. What hasn't changed is faded; new and moved
+// words are in full ink (underlined: solid for new, dashed for moved); cut words are struck
+// through where they used to be. Read-only, so the text can reflow freely; Esc goes back.
+// Opened from the toolbar, ⇧⌘D, :changes, or "Compare with Now" in History.
 
 import SwiftUI
 import AppKit
 
 // MARK: - What to show (worked out off the main thread)
 
-nonisolated enum TraceBuilder {
+nonisolated enum ChangedText {
 
     struct Segment: Equatable, Sendable {
         enum Kind: Equatable, Sendable { case same, added, cut, moved }
@@ -92,11 +92,13 @@ nonisolated enum TraceBuilder {
 
 // MARK: - The view
 
-struct TraceView: View {
+struct ChangesView: View {
     @ObservedObject var document: Document
+    /// The snapshot the text is compared with; nil if there is none yet.
+    let base: Snapshot?
     let onClose: () -> Void
     let onSaveSnapshot: () -> Void
-    /// The face and size; a change re-renders the trace.
+    /// The face and size; a change sets the page again.
     let proseStyle: Theme.ProseStyle
     /// The margin share (Settings ▸ Margins), the same as the editor's.
     let margin: Double
@@ -106,112 +108,97 @@ struct TraceView: View {
     let startAt: ReadingPosition?
     /// Hands over the text view, so the page can ask where the writer is reading.
     let onAppear: (NSTextView) -> Void
+    /// The text is in the window, and can take the keyboard.
+    let onArrive: () -> Void
 
-    @State private var segments: [TraceBuilder.Segment]?
+    /// What is on the page. While another comparison is being worked out, the last one stays.
+    @State private var segments: [ChangedText.Segment]?
     /// What `segments` were built from, so the first comparison isn't done twice.
-    @State private var builtFor: TraceKey?
+    @State private var builtFor: Key?
 
-    /// - Parameter precomputed: the editor's own comparison with the last named snapshot,
-    ///   when it is current. With it the sheet lands with its text already in place;
-    ///   without it, the comparison is worked out here, off the main thread.
-    init(document: Document, precomputed: [ProseChange]? = nil,
+    /// - Parameter precomputed: the editor's own comparison of the text with `base`, when it is
+    ///   current. With it the page opens with its text already in place; without it, the
+    ///   comparison is worked out here, off the main thread.
+    init(document: Document, base: Snapshot?, precomputed: [ProseChange]? = nil,
          proseStyle: Theme.ProseStyle = .current, margin: Double = Theme.Margins.current,
          markdownStyling: Bool = true, startAt: ReadingPosition? = nil,
-         onAppear: @escaping (NSTextView) -> Void = { _ in },
+         onAppear: @escaping (NSTextView) -> Void = { _ in }, onArrive: @escaping () -> Void = {},
          onClose: @escaping () -> Void, onSaveSnapshot: @escaping () -> Void) {
         self.document = document
+        self.base = base
         self.proseStyle = proseStyle
         self.margin = margin
         self.markdownStyling = markdownStyling
         self.startAt = startAt
         self.onAppear = onAppear
+        self.onArrive = onArrive
         self.onClose = onClose
         self.onSaveSnapshot = onSaveSnapshot
         if let precomputed {
-            _segments = State(initialValue: TraceBuilder.segments(current: document.content, changes: precomputed))
-            _builtFor = State(initialValue: TraceKey(content: document.content,
-                                                     baseline: document.latestNamedSnapshot?.id))
+            _segments = State(initialValue: ChangedText.segments(current: document.content, changes: precomputed))
+            _builtFor = State(initialValue: Key(content: document.content, base: base?.id))
         }
     }
 
-    /// The same page as the draft: the running head in the same place (with what this is
-    /// compared with on its trailing side), then the text, set where the draft's is.
+    /// The same page as the draft: the running head in the same place, then the text, set where
+    /// the draft's is. The draft shows until there is something to put over it.
     var body: some View {
         VStack(spacing: 0) {
-            head
-            if document.latestNamedSnapshot != nil {
-                if let segments {
-                    TraceText(segments: segments, proseStyle: proseStyle, margin: margin,
-                              markdownStyling: markdownStyling, startAt: startAt,
-                              onAppear: onAppear, onClose: onClose)
-                } else {
-                    Color.clear
-                }
+            if base == nil {
+                head
+                noBase
+            } else if let segments {
+                head
+                ChangesText(segments: segments, proseStyle: proseStyle, margin: margin,
+                            markdownStyling: markdownStyling, startAt: startAt,
+                            onAppear: onAppear, onArrive: onArrive, onClose: onClose)
             } else {
-                noBaseline
+                Color.clear
             }
         }
-        .background(Color.tracePage)
-        .task(id: TraceKey(content: document.content, baseline: document.latestNamedSnapshot?.id)) {
-            let key = TraceKey(content: document.content, baseline: document.latestNamedSnapshot?.id)
-            guard key != builtFor, let baseline = document.latestNamedSnapshot?.content else { return }
-            let current = document.content
-            let built = await Task.detached(priority: .userInitiated) {
-                TraceBuilder.segments(current: current, changes: ProseDiff.changes(from: baseline, to: current))
-            }.value
-            if !Task.isCancelled {
-                segments = built
-                builtFor = key
-            }
-        }
+        .background(base == nil || segments != nil ? Color.changesPage : .clear)
+        .task(id: Key(content: document.content, base: base?.id)) { await compare() }
         .onExitCommand(perform: onClose)
     }
 
-    private struct TraceKey: Equatable {
+    private struct Key: Equatable {
         let content: String
-        let baseline: UUID?
+        let base: Snapshot.ID?
     }
 
-    /// The draft's running head, not editable here, with a quiet caption on its trailing
-    /// side. Both are one line, so the text starts exactly where the draft's does.
+    private func compare() async {
+        let current = document.content
+        let key = Key(content: current, base: base?.id)
+        guard key != builtFor, let old = base?.content else { return }
+        let built = await Task.detached(priority: .userInitiated) {
+            ChangedText.segments(current: current, changes: ProseDiff.changes(from: old, to: current))
+        }.value
+        guard !Task.isCancelled else { return }
+        segments = built
+        builtFor = key
+    }
+
+    /// The draft's running head, not editable here.
     private var head: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(document.title.isEmpty ? "Untitled" : document.title)
-                .font(proseStyle.family.swiftUIFont(size: Theme.TextSize.subheading.rawValue).italic())
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let caption {
-                Text(caption)
-                    .font(.ui(.meta))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .help("New words are underlined, cut words struck through, and moved text has a dashed underline.")
-            }
-        }
-        .runningHead(margin: margin)
-    }
-
-    private var caption: String? {
-        guard let named = document.latestNamedSnapshot else { return nil }
-        let name = "“\(named.name ?? "")”"
-        guard let segments else { return "Comparing with \(name)…" }
-        let when = named.timestamp.formatted(.dateTime.day().month(.abbreviated))
-        if segments.allSatisfy({ $0.kind == .same }) { return "No changes since \(name)" }
-        return "Changes since \(name), \(when)"
+        Text(document.title.isEmpty ? "Untitled" : document.title)
+            .font(proseStyle.family.swiftUIFont(size: Theme.TextSize.subheading.rawValue).italic())
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .runningHead(margin: margin)
     }
 
     /// Empty state: nothing to compare with yet.
-    private var noBaseline: some View {
+    private var noBase: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Nothing to trace yet")
+            Text("Nothing to compare with yet")
                 .font(.prose(Theme.TextSize.title.rawValue))
-            Text("Trace shows what changed since your last named snapshot, laid over it like tracing paper. Save a named snapshot to start.")
+            Text("This page marks what has changed since the last version you saved: new words are underlined and cut words struck through. Save a version to start.")
                 .font(.ui(.body))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Save a Named Snapshot…", action: onSaveSnapshot)
+            Button("Save Version…", action: onSaveSnapshot)
                 .keyboardShortcut(.defaultAction)
                 .padding(.top, 4)
         }
@@ -221,15 +208,16 @@ struct TraceView: View {
     }
 }
 
-/// The traced text, set like the editor's page, in a read-only text view with the
+/// The marked text, set like the editor's page, in a read-only text view with the
 /// preview's keys (j / k, space, gg / G, Esc).
-private struct TraceText: NSViewRepresentable {
-    let segments: [TraceBuilder.Segment]
+private struct ChangesText: NSViewRepresentable {
+    let segments: [ChangedText.Segment]
     let proseStyle: Theme.ProseStyle
     let margin: Double
     let markdownStyling: Bool
     let startAt: ReadingPosition?
     let onAppear: (NSTextView) -> Void
+    let onArrive: () -> Void
     let onClose: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -238,7 +226,7 @@ private struct TraceText: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = Theme.tracePage
+        scrollView.backgroundColor = Theme.changesPage
 
         let size = scrollView.contentSize
         let textView = PreviewTextView(frame: NSRect(origin: .zero, size: size))
@@ -251,18 +239,14 @@ private struct TraceText: NSViewRepresentable {
         textView.isSelectable = true
         textView.isRichText = true
         textView.drawsBackground = true
-        textView.backgroundColor = Theme.tracePage
+        textView.backgroundColor = Theme.changesPage
         textView.onClose = onClose
-        textView.setAccessibilityLabel("Trace of changes")
+        textView.setAccessibilityLabel("Changes")
         textView.marginShare = margin
         scrollView.documentView = textView
         render(into: textView, coordinator: context.coordinator)
         onAppear(textView)
-        let start = startAt
-        DispatchQueue.main.async {
-            if let start { textView.scroll(to: start) }
-            textView.window?.makeFirstResponder(textView)
-        }
+        textView.arrives(at: startAt, then: onArrive)
         return scrollView
     }
 
@@ -275,24 +259,27 @@ private struct TraceText: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    /// What was last set, so the trace is only set again when it changed.
+    /// What was last set, so the text is only set again when it changed.
     final class Coordinator {
-        var rendered: (segments: [TraceBuilder.Segment], style: Theme.ProseStyle, markdown: Bool)?
+        var rendered: (segments: [ChangedText.Segment], style: Theme.ProseStyle, markdown: Bool)?
     }
 
     private func render(into textView: PreviewTextView, coordinator: Coordinator? = nil) {
         if let last = coordinator?.rendered,
            last.style == proseStyle, last.markdown == markdownStyling, last.segments == segments { return }
+        // Another snapshot to compare with: the writer goes on reading the same paragraph.
+        let position = coordinator?.rendered == nil ? nil : textView.readingPosition()
         coordinator?.rendered = (segments, proseStyle, markdownStyling)
         textView.textStorage?.setAttributedString(
             Self.attributed(segments: segments, style: proseStyle, markdownStyling: markdownStyling))
+        if let position { textView.scroll(to: position) }
     }
 
-    /// The trace, set exactly as the draft is (face, size, spacing and, if the draft formats
-    /// Markdown, the same headings, emphasis and faint markers), with the trace laid over
+    /// The text, set exactly as the draft is (face, size, spacing and, if the draft formats
+    /// Markdown, the same headings, emphasis and faint markers), with the changes marked on
     /// it: unchanged text faded, new text underlined, moved text dashed, cut text struck
     /// through where it was.
-    static func attributed(segments: [TraceBuilder.Segment], style: Theme.ProseStyle = .current,
+    static func attributed(segments: [ChangedText.Segment], style: Theme.ProseStyle = .current,
                            markdownStyling: Bool = true) -> NSAttributedString {
         let (font, paragraph) = EditorTextView.type(for: style)
         let result = NSTextStorage(string: segments.map(\.text).joined(),
@@ -323,13 +310,13 @@ private struct TraceText: NSViewRepresentable {
         return result
     }
 
-    /// Puts unchanged text "under the paper". Markdown markers keep the draft's fainter
-    /// colour, so they stay a step quieter than the words.
+    /// Quietens unchanged text. Markdown markers keep the draft's fainter colour, so they stay a
+    /// step quieter than the words.
     private static func fade(_ range: NSRange, in text: NSMutableAttributedString) {
         guard range.length > 0 else { return }
         text.enumerateAttribute(.foregroundColor, in: range) { value, run, _ in
             if (value as? NSColor) == nil || (value as? NSColor) == NSColor.labelColor {
-                text.addAttribute(.foregroundColor, value: Theme.traceFaded, range: run)
+                text.addAttribute(.foregroundColor, value: Theme.unchanged, range: run)
             }
         }
     }

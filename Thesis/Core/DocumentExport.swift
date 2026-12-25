@@ -25,6 +25,9 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What to type after `:export`.
+    var commandName: String { self == .archive ? "archive" : rawValue }
+
     /// For `:export txt`, `:export md`, `:export pdf`, `:export archive`.
     init?(command: String) {
         switch command.lowercased() {

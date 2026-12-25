@@ -1,7 +1,7 @@
 // PaneLayout.swift — Thesis
-// Which panes fit in the main window. The text always shows; the Library (left) and the
-// Evolution panel (right) show when the writer wants them and there is room. As the
-// window narrows the Library gives way first, then the Evolution panel, and both come
+// Which panes fit in the main window. The text always shows; the Library (left) and the side
+// pane (right: History, or Statistics over it) show when the writer wants them and there is
+// room. As the window narrows the Library gives way first, then the side pane, and both come
 // back when it widens again. The window can't be made narrower than the text needs.
 // The panes themselves are the system's (a NavigationSplitView sidebar and an
 // inspector), so they slide like any Mac app's; these rules decide when they show.
@@ -18,6 +18,7 @@ enum PaneLayout {
     /// `UserDefaults` keys for whether the writer wants each side pane.
     static let showLibraryKey = "showLibrary"
     static let showPanelKey = "showEvolutionPanel"
+    static let showStatisticsKey = "showStatistics"
 
     /// The width the wanted panes need side by side.
     static func width(library: Bool, panel: Bool) -> CGFloat {
@@ -59,21 +60,24 @@ enum PaneLayout {
 
     /// After the writer asks for a pane: widens the main window, as far as the screen
     /// allows, so everything they want fits.
+    /// - Returns: whether there is room for the side pane, if they want it.
     @MainActor
-    static func makeRoom() {
+    @discardableResult
+    static func makeRoom() -> Bool {
         let defaults = UserDefaults.standard
         let wantsLibrary = defaults.object(forKey: showLibraryKey) as? Bool ?? true
-        let wantsPanel = defaults.bool(forKey: showPanelKey)
-        let needed = width(library: wantsLibrary, panel: wantsPanel)
+        let wantsPanel = defaults.bool(forKey: showPanelKey) || defaults.bool(forKey: showStatisticsKey)
+        let needed = width(library: wantsLibrary, panel: wantsPanel) + 2      // the dividers (see `room`)
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow,
-              let screen = window.screen ?? NSScreen.main else { return }
+              let screen = window.screen ?? NSScreen.main else { return true }
         let content = window.contentRect(forFrameRect: window.frame)
-        guard content.width < needed else { return }
+        guard content.width < needed else { return true }
         let extra = window.frame.width - content.width
         let available = screen.visibleFrame
         var frame = window.frame
         frame.size.width = min(needed + extra, available.width)
         if frame.maxX > available.maxX { frame.origin.x = max(available.minX, available.maxX - frame.width) }
         window.setFrame(frame, display: true, animate: true)
+        return !wantsPanel || room(forWidth: window.contentRect(forFrameRect: window.frame).width).panel
     }
 }

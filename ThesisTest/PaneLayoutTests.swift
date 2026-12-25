@@ -8,7 +8,7 @@ final class PaneLayoutTests: XCTestCase {
                        .init(library: true, panel: true))
     }
 
-    func testTheLibraryGivesWayFirstThenTheEvolutionPanel() {
+    func testTheLibraryGivesWayFirstThenTheSidePane() {
         // 480 text + 280 panel fits in 800, but not with the 220 library too.
         XCTAssertEqual(PaneLayout.visible(width: 800, wantsLibrary: true, wantsPanel: true),
                        .init(library: false, panel: true))

@@ -275,6 +275,9 @@ final class DocumentManager: ObservableObject {
 
     @Published var renaming: RenameTarget?
 
+    /// Between the menu bar and the open document.
+    let menu = EditorMenu()
+
     /// Rename a document where its title is on the page (⇧⌘R, :rename, clicking the title).
     func requestName(for doc: Document) {
         renaming = .title(doc.id)

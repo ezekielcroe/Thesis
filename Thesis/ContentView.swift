@@ -7,7 +7,8 @@ import AppKit
 struct ContentView: View {
     @EnvironmentObject var documentManager: DocumentManager
     @AppStorage(PaneLayout.showLibraryKey) private var wantsLibrary = true
-    @AppStorage(PaneLayout.showPanelKey) private var wantsPanel = false
+    @AppStorage(PaneLayout.showPanelKey) private var wantsHistory = false
+    @AppStorage(PaneLayout.showStatisticsKey) private var wantsStatistics = false
     /// The Library's column as shown. The system's toggle, ⌃⌘S and dragging it shut change
     /// it (and so what the writer wants); the window's width changes it without animation.
     @State private var columns: NavigationSplitViewVisibility
@@ -17,7 +18,7 @@ struct ContentView: View {
     /// The panes that fit at this width: the text always shows.
     private var fit: PaneLayout.Visibility {
         PaneLayout.visible(room, wantsLibrary: wantsLibrary,
-                           wantsPanel: wantsPanel && documentManager.selectedDocument != nil)
+                           wantsPanel: (wantsHistory || wantsStatistics) && documentManager.selectedDocument != nil)
     }
 
     init() {
@@ -26,7 +27,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        // The Library is the system sidebar and the Evolution panel the system inspector,
+        // The Library is the system sidebar and the side pane the system inspector,
         // so both slide the way the Mac's own panes do. Which of them fit is ours to decide
         // (PaneLayout): the window can narrow to the text's width, and the panes give way.
         AnySizeOffered {
@@ -45,10 +46,10 @@ struct ContentView: View {
                 }
             }
         }
-        .onGeometryChange(for: PaneLayout.Room.self) { PaneLayout.room(forWidth: $0.size.width) } action: {
-            room = $0
+        .onGeometryChange(for: PaneLayout.Room.self) { PaneLayout.room(forWidth: $0.size.width) } action: { new in
+            // The window making or taking room: the panes follow at once, without a slide.
+            withoutAnimation { room = new }
         }
-        // The window making or taking room: the Library follows at once, without a slide.
         .onChange(of: fit.library) { _, fits in
             withoutAnimation { columns = fits ? .all : .detailOnly }
         }
@@ -200,7 +201,7 @@ struct DocumentSidebar: View {
                     Button("Delete Permanently…", role: .destructive) {
                         let title = doc.title.isEmpty ? "Untitled" : doc.title
                         if Confirmation.destructive("Delete “\(title)” permanently?",
-                                                    message: "Its text and its whole history (snapshots, darlings and notes) will be gone. This can't be undone.",
+                                                    message: "Its text and its whole history (versions, darlings and notes) will be gone. This can't be undone.",
                                                     confirm: "Delete Permanently") {
                             manager.deletePermanently(doc)
                         }
@@ -384,9 +385,11 @@ struct DocumentListItem: View {
                 }
             }
             Spacer(minLength: 4)
-            if document.hasUnsnapshottedChanges {
+            if document.isChanged, let statement = document.changeStatement {
                 Circle().fill(Color.secondary).frame(width: 6, height: 6)
-                    .help("Changes since the last snapshot")
+                    .help(statement)
+                    .accessibilityElement()
+                    .accessibilityLabel(statement)
             }
         }
         .padding(.vertical, 4)
@@ -486,7 +489,7 @@ struct EmptyStateView: View {
             Text("Nothing open")
                 .font(.prose(Theme.TextSize.display.rawValue))
                 .foregroundColor(.primary)
-            Text("Start a document, or choose one from the library. Thesis keeps a snapshot of the text as you write, so you can always see how it got here.")
+            Text("Start a document, or choose one from the library. Thesis keeps versions of the text as you write, so you can always see how it got here.")
                 .font(.prose(Theme.TextSize.subheading.rawValue))
                 .foregroundColor(.secondary)
                 .lineSpacing(4)

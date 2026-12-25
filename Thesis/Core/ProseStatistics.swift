@@ -10,7 +10,7 @@
 import Foundation
 
 /// Summary of a list of whole-number measurements (e.g. words per sentence).
-struct Distribution: Equatable {
+nonisolated struct Distribution: Equatable {
     let count: Int
     let mean: Double
     let min: Int
@@ -49,7 +49,7 @@ struct Distribution: Equatable {
     }
 }
 
-struct RankedSentence: Equatable {
+nonisolated struct RankedSentence: Equatable {
     let range: NSRange
     let words: Int
     let text: String
@@ -57,31 +57,31 @@ struct RankedSentence: Equatable {
     var paragraphIndex: Int = 0
 }
 
-struct HistogramBin: Equatable {
+nonisolated struct HistogramBin: Equatable {
     let label: String
     let count: Int
 }
 
 /// Consecutive sentences whose lengths are all within 2 words of each other.
-struct SimilarLengthRun: Equatable {
+nonisolated struct SimilarLengthRun: Equatable {
     let range: NSRange
     let lengths: [Int]
 }
 
-struct WordCount: Equatable {
+nonisolated struct WordCount: Equatable {
     /// Lowercased.
     let word: String
     let count: Int
 }
 
 /// Consecutive sentences starting with the same word.
-struct OpenerStreak: Equatable {
+nonisolated struct OpenerStreak: Equatable {
     let word: String
     let count: Int
     let range: NSRange
 }
 
-struct ProseStatistics {
+nonisolated struct ProseStatistics {
     /// The range analysed: the whole text, or the requested scope widened to whole sentences.
     let scope: NSRange
 

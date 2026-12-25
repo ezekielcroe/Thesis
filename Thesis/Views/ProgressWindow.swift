@@ -215,7 +215,7 @@ struct ProgressWindow: View {
                         .foregroundColor(.secondary)
                 }
                 if documentsBeingRead > 0 {
-                    Text("Working out past progress from your snapshot history…")
+                    Text("Working out past progress from your versions…")
                         .font(.ui(.body))
                         .foregroundColor(.secondary)
                 }
@@ -244,7 +244,7 @@ struct ProgressWindow: View {
                     checkpoints(report)
                     explanation
                 } else if documentsBeingRead == 0 {
-                    Text("Nothing written here yet. Each snapshot records the words you add and cut; once you've written for a while, your pace appears here.")
+                    Text("Nothing written here yet. Each version, automatic or yours, records the words you add and cut; once you've written for a while, your pace appears here.")
                         .font(.prose(Theme.proseSize))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -351,7 +351,7 @@ struct ProgressWindow: View {
             ledgerRow("Kind of work", s.phase.title, s.phase.detail)
             ledgerRow("Sessions", "\(s.sessions.count)", typicalSession(s.sessions))
             ledgerRow("Words per hour", s.wordsPerHour.map { Int($0.rounded()).formatted() } ?? "Not enough timed writing",
-                      "Rough: worked out from when snapshots were taken.")
+                      "Rough: worked out from the times of your versions.")
         }
         .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
     }
@@ -474,9 +474,9 @@ struct ProgressWindow: View {
     @ViewBuilder
     private func checkpoints(_ report: ProgressReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Named snapshots")
+            sectionTitle("Versions")
             if report.checkpoints.isEmpty {
-                Text("None in this period. Naming a snapshot after what you worked on (⌘S or :w) shows later where your attention went.")
+                Text("None in this period. Naming a version after what you worked on (⌘S or :w) shows later where your attention went.")
                     .font(.ui(.body)).foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -503,7 +503,7 @@ struct ProgressWindow: View {
 
     private var explanation: some View {
         Text("""
-        How this is worked out: each snapshot compares the text with the one before, sentence by sentence. \
+        How this is worked out: each version, automatic or yours, is compared with the one before, sentence by sentence. \
         Words written include the new words of reworded and rewritten sentences; words cut include the ones \
         they replaced; moving text counts as neither. Imports and restored versions set the length without \
         counting as writing. A session is writing with no gap longer than 30 minutes. Pace uses your last \
