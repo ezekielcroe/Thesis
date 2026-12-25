@@ -25,9 +25,9 @@ Vim-style modes, and Thesis keeps a record of how the text changed and why.
 - **Import** .txt, .md, Word, RTF, ODT and HTML. **Export** .txt, .md, PDF, Word, a
   `.thesis` archive with full history, and the evolution log as a document.
 
-[TUTORIAL.md](TUTORIAL.md) walks through everything and has the full key reference.
-In the app, Help ▸ Practice adds a document of short lessons to the library, and `:help` shows a
-quick reference.
+[The tutorial](../Thesis/Tutorial.md) walks through everything and has the full key reference. The app
+shows the same file in Help ▸ Tutorial. Help ▸ Practice adds a document of short lessons to the
+library, and `:help` shows a quick reference.
 
 ## Building
 
@@ -48,10 +48,11 @@ in a temporary folder.
 | Folder | What's in it |
 |---|---|
 | `Thesis/Model` | `Document` (text, versions, darlings, notes, reasons), `Snapshot`, `Note`, `Reason` (how a reason stays with its change), `Timeline` (what History lists, and in what order), `Library` (shelves and projects), `Practice` (the document of lessons in the Help menu) |
-| `Thesis/Core` | Pure logic with no UI: splitting text into units (`TextUnits`), the sentence diff (`ProseDiff`) and what each change says beside the text (`ChangeWording`), statistics, Markdown handling, import and export formats |
+| `Thesis/Core` | Pure logic with no UI: splitting text into units (`TextUnits`), the sentence diff (`ProseDiff`) and what each change says beside the text (`ChangeWording`), statistics, Markdown handling, import and export formats, and the tutorial's list of sections (`Tutorial`) |
 | `Thesis/Editor` | `EditorEngine` (the modal grammar, testable without AppKit through `TextBuffer`), the `NSTextView` that holds the text, the editor screen, Markdown styling, and the right margin: `Margin` (what is in it, which change is open and what is being written, no views) and `MarginHost` (puts it in the text view). `EditorToolbar` is the toolbar, `StatisticsFocus` what Statistics is about, and `HeldPlace` keeps the reader's place when the page changes size. `Command` is the one list of commands that the command line, the menu bar, the tooltips and the key reference are made from; `CommandSuggestions` is what is offered while one is typed, and `EditorMenu` carries a menu choice to the editor on screen. `ChangeMarkView` draws the left margin's marks and finds the one under a click |
 | `Thesis/Snapshots` | When automatic versions are kept |
-| `Thesis/Views` | History (`HistoryPanel`, `HistoryRows`), the page with its changes marked (`ChangesView`), the margin's entries (`MarginView`, `MarginField`), the strip for saving a version (`SaveStrip`), statistics beside the text (`StatisticsPane`, `StatisticsFigures`), the menu bar (`Menus`), the list above the command line (`CommandList`), the window of keys (`KeysWindow`), preview, import/export panels |
+| `Thesis/Views` | History (`HistoryPanel`, `HistoryRows`), the page with its changes marked (`ChangesView`), the margin's entries (`MarginView`, `MarginField`), the strip for saving a version (`SaveStrip`), statistics beside the text (`StatisticsPane`, `StatisticsFigures`), the menu bar (`Menus`), the list above the command line (`CommandList`), the window of keys (`KeysWindow`), the tutorial's window (`TutorialWindow`), preview and the formatted text it shares with the tutorial, PDF and Word (`MarkdownPreview`, `MarkdownRenderer`), import/export panels |
+| `Tutorial.md` | The written tutorial, which the app shows in Help ▸ Tutorial |
 | `DocumentManager.swift` | Loading and saving the library |
 | `ThesisTest` | Unit tests |
 
@@ -65,6 +66,10 @@ To add a command, give it a case in `Thesis/Editor/Command.swift` and place it i
 To change a lesson in Help ▸ Practice, edit the text in `Thesis/Model/Practice.swift` and the same step
 in `PracticeTests`, which follows the lessons key by key and fails if one asks for something the editor
 doesn't do.
+
+To change the tutorial, edit `Thesis/Tutorial.md`. A `##` heading is a section in the window's list, and
+the link to it in Contents, which only GitHub shows, has to match. `TutorialTests` fails if a link leads
+nowhere.
 
 The whole library is stored as one JSON file,
 `~/Library/Containers/GeekyZeke.Thesis/Data/Library/Application Support/Thesis/documents.json`,

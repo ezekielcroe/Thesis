@@ -46,6 +46,14 @@ nonisolated enum MarkdownSource {
         return rest.dropFirst().first == " "
     }
 
+    /// What a link to a heading uses, by GitHub's rule: “7. Search: a start” is `#7-search-a-start`.
+    static func anchor(forHeading heading: String) -> String {
+        String(heading.lowercased().compactMap { character -> Character? in
+            if character == " " { return "-" }
+            return character.isLetter || character.isNumber || "-_".contains(character) ? character : nil
+        })
+    }
+
     /// Makes each line its own paragraph, except where Markdown needs lines to stay
     /// together: list items, table rows, and everything inside a ``` fence. Consecutive
     /// quote lines become separate paragraphs within the same quote.

@@ -28,6 +28,7 @@ extension NSTextView {
             y = 0
         } else if let location = ReadingPosition.locate(position.words, in: string, near: position.fraction) {
             y = lineTop(at: location) - CGFloat(position.offset)
+            layOut(downTo: y + clip.bounds.height)
         } else {
             layoutManager?.ensureLayout(for: textContainer!)
             y = CGFloat(position.fraction) * frame.height - CGFloat(position.offset)
@@ -35,6 +36,14 @@ extension NSTextView {
         let maxY = max(0, frame.height - clip.bounds.height)
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(0, y), maxY)))
         scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// The view is only as tall as the text laid out so far, so what will be in the window has to
+    /// be laid out before scrolling there.
+    func layOut(downTo y: CGFloat) {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(y, 1)),
+                                   in: textContainer)
     }
 
     /// The first character of the line at `y`, in the view's coordinates.

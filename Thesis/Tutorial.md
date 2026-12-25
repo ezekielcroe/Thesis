@@ -97,7 +97,8 @@ you switch documents or quit. There is no "Save" to remember. (⌘S does somethi
 ## 3. Writing: Insert mode
 
 In Insert mode Thesis is an ordinary text editor. Type, use the arrow keys, click with the mouse,
-select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual, except that code isn't checked for spelling.
+select and delete. Undo is **⌘Z**. Smart quotes, dashes and spell-check work as usual, except that
+code isn't checked for spelling.
 
 When you've finished a stretch of writing, press **ESC**. The caret becomes a block and you're in
 Normal mode.
@@ -175,8 +176,8 @@ Editing in Normal mode works like a short sentence: a **verb** followed by an **
 | `p`    | paragraph |
 
 So `ds` deletes the sentence the cursor is in, `cc` changes the clause, `yp` copies the
-paragraph, and `ms` starts a note on the sentence, in the right margin. If you pause after a verb, the status line lists
-the objects and how many words each would take here; press ESC to cancel.
+paragraph, and `ms` starts a note on the sentence, in the right margin. If you pause after a verb,
+the status line lists the objects and how many words each would take here; press ESC to cancel.
 
 Deleting tidies the spacing for you. Deleting a sentence takes the space after it (or before it,
 at the end of a paragraph). Deleting the only sentence in a paragraph removes the paragraph.
@@ -283,8 +284,8 @@ Every command is in the menu bar too, with its shortcut or, if you rest the poin
 - **View** has Changes, Preview, History, Darlings, Notes, Statistics and Progress.
 - **Revise** has Review Changes, the steps from one change or note to the next, and Add Note to
   Paragraph.
-- **Help ▸ Keys and Commands** (**⌘?**) lists every key in a window of its own. You can leave it open
-  beside your text while you try them.
+- **Help** has Practice, this tutorial, and **Keys and Commands** (**⌘?**), which lists every key. The
+  tutorial and the keys each have a window of their own, so you can leave them open beside your text.
 
 The menus work in every mode, and while Changes or Preview is showing.
 
@@ -426,8 +427,6 @@ finished with. The menu at the top shows only **Versions**, **Darlings** or **No
   before you do it. It puts that version's text back in the editor. Thesis keeps an automatic
   version of your current text first, and `u` undoes the restore.
 
-<a id="darlings"></a>
-
 ### Darlings
 
 "Kill your darlings" is old writing advice: cut the lines you love if they don't serve the work.
@@ -444,8 +443,6 @@ or type `:darlings`.
 
 > Darlings are collected with each version. With automatic versions set to *Never*, text you add and
 > then cut between two versions you save never reaches Darlings.
-
-<a id="notes"></a>
 
 ### Notes
 
@@ -931,8 +928,3 @@ common-word filter in Statistics is English only.
 `:save [name]` (or `:w`) · `:review` · `:changes [name]` · `:preview` · `:stats` · `:history` ·
 `:darlings` · `:notes` · `:progress` · `:rename [title]` · `:export txt|md|pdf|docx|archive` ·
 `:export log [md|pdf|docx]` · `:settings` · `:help` · `:text`
-
----
-
-*For how Thesis is built (its data model, the change classifier, and the design decisions
-behind them), see [DESIGN.md](DESIGN.md).*

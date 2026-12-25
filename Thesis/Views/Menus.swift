@@ -53,7 +53,9 @@ struct ThesisCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(Practice.title) { documentManager.openPractice() }
-            KeysItem()
+            WindowItem(title: TutorialWindow.title, id: TutorialWindow.windowID)
+            WindowItem(title: Command.keys.details.title, id: KeysWindow.windowID)
+                .keyboardShortcut(Command.keys.keyboardShortcut)
         }
     }
 
@@ -76,13 +78,14 @@ private struct CommandItem: View {
     }
 }
 
-/// Help ▸ Keys and Commands, with or without a document.
-private struct KeysItem: View {
+/// Opens a window from the Help menu, with or without a document.
+private struct WindowItem: View {
+    let title: String
+    let id: String
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(Command.keys.details.title) { openWindow(id: KeysWindow.windowID) }
-            .keyboardShortcut(Command.keys.keyboardShortcut)
+        Button(title) { openWindow(id: id) }
     }
 }
 

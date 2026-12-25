@@ -57,6 +57,13 @@ struct ThesisApp: App {
             .commandsRemoved()                   // it is in the Help menu
             .handlesExternalEvents(matching: [])
 
+        Window(TutorialWindow.title, id: TutorialWindow.windowID) { TutorialWindow() }
+            .defaultSize(width: 960, height: 760)
+            .windowResizability(.contentMinSize)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()                   // it is in the Help menu
+            .handlesExternalEvents(matching: [])
+
         Settings {
             SettingsView()
         }
