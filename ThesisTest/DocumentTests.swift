@@ -66,10 +66,10 @@ final class DocumentTests: XCTestCase {
         doc.content = "Keep this. Cut me."
         doc.takeSnapshot(name: "v1")
         doc.content = "Keep this."
-        let change = doc.changesSinceLastNamedSnapshot()[0]
-        doc.setReason("It repeated the intro", for: change.fingerprint)
+        let changes = doc.changesSinceLastNamedSnapshot()
+        doc.setReason("It repeated the intro", for: changes[0], among: changes)
         doc.takeSnapshot()
-        XCTAssertEqual(doc.reason(for: doc.darlings[0].fingerprint), "It repeated the intro")
+        XCTAssertEqual(doc.reason(for: doc.darlings[0]), "It repeated the intro")
     }
 
     func testNotesFollowEdits() {

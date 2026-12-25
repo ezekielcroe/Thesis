@@ -1,6 +1,6 @@
 // ReadingPosition.swift — Thesis
 // Where the writer is reading, in a form each view of the page can find again: the first
-// words of the paragraph at the top of the window. Draft, Trace and Preview set the same
+// words of the paragraph at the top of the window. Draft, Changes and Preview set the same
 // text differently (cut words shown again, Markdown rendered), so a character offset in
 // one means nothing in another; the words are the same in all three.
 

@@ -232,14 +232,18 @@ enum Exporter {
         }
     }
 
-    /// Word document from the same formatted text as the PDF (macOS writes .docx natively).
     private static func writeWord(title: String?, markdown: String, to url: URL) throws {
-        let attributed = MarkdownRenderer.render(title: title, markdown: markdown, style: .print)
-        let data = try attributed.data(
+        try wordData(title: title, markdown: markdown).write(to: url, options: .atomic)
+    }
+
+    /// Word document from the same formatted text as the PDF (macOS writes .docx natively). macOS
+    /// leaves tables out of one and gives each cell a line, so a row is set as a line with tabs.
+    static func wordData(title: String?, markdown: String) throws -> Data {
+        let attributed = MarkdownRenderer.render(title: title, markdown: markdown, style: .print, drawsTables: false)
+        return try attributed.data(
             from: NSRange(location: 0, length: attributed.length),
             documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML]
         )
-        try data.write(to: url, options: .atomic)
     }
 
     static func askAboutConflict(_ document: Document) -> ImportChoice {

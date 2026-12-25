@@ -4,7 +4,7 @@ title: Thesis Privacy Policy
 
 # Thesis Privacy Policy
 
-Effective 28 November 2026
+Effective 25 December 2026
 
 Thesis is a writing app for the Mac, made by Zhi Zheng Yeo. This policy explains what happens to your information when you use it.
 
@@ -18,9 +18,9 @@ Thesis runs in macOS's App Sandbox without permission to connect to the internet
 
 ## What Thesis stores on your Mac
 
-- **Your documents**: their text, snapshots, notes, the reasons you give for changes, text   you've cut (Darlings), the records Progress uses, and any milestones you set. These are kept in one file inside the app's private folder on your Mac:
+- **Your documents**: their text, versions, notes, the reasons you give for changes, text you've cut (Darlings), what you've typed for a version you haven't saved yet, the records Progress uses, and any milestones you set. These are kept in one file inside the app's private folder on your Mac:
   `~/Library/Containers/GeekyZeke.Thesis/Data/Library/Application Support/Thesis/`
-- **Your settings**: when snapshots are taken, appearance, Markdown formatting, which panes are shown, and a note you started but haven't saved yet. These are kept in the app’s preferences on your Mac.
+- **Your settings**: when automatic versions are kept, appearance, Markdown formatting, and which panes are shown. These are kept in the app’s preferences on your Mac.
 
 This information stays on your Mac. Like your other files, it's included in backups you make of your Mac, such as Time Machine.
 

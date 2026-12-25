@@ -74,11 +74,11 @@ final class DeliberateCutTests: XCTestCase {
         doc.takeSnapshot(name: "v1")
         doc.recordCut("The anecdote about my uncle.")
         doc.content = "Keep this."
-        let change = doc.changesSinceLastNamedSnapshot()[0]
-        doc.setReason("Off topic", for: change.fingerprint)
+        let changes = doc.changesSinceLastNamedSnapshot()
+        doc.setReason("Off topic", for: changes[0], among: changes)
         doc.takeSnapshot()
         XCTAssertEqual(doc.darlings.count, 1)
-        XCTAssertEqual(doc.reason(for: doc.darlings[0].fingerprint), "Off topic")
+        XCTAssertEqual(doc.reason(for: doc.darlings[0]), "Off topic")
     }
 }
 

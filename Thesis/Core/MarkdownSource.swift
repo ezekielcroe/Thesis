@@ -13,7 +13,7 @@ enum MarkdownSettings {
     static let styleEditorKey = "markdown.styleEditor"
 }
 
-enum MarkdownSource {
+nonisolated enum MarkdownSource {
 
     enum LineKind: Equatable {
         case blank, fence, heading, quote, listItem, table, text
@@ -44,6 +44,14 @@ enum MarkdownSource {
         let rest = trimmed.dropFirst(digits.count)
         guard let mark = rest.first, mark == "." || mark == ")" else { return false }
         return rest.dropFirst().first == " "
+    }
+
+    /// What a link to a heading uses, by GitHub's rule: “7. Search: a start” is `#7-search-a-start`.
+    static func anchor(forHeading heading: String) -> String {
+        String(heading.lowercased().compactMap { character -> Character? in
+            if character == " " { return "-" }
+            return character.isLetter || character.isNumber || "-_".contains(character) ? character : nil
+        })
     }
 
     /// Makes each line its own paragraph, except where Markdown needs lines to stay

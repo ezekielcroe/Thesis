@@ -39,48 +39,7 @@ struct ThesisApp: App {
         .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1240, height: 820)
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("New Document") { documentManager.createNewDocument() }
-                    .keyboardShortcut("n", modifiers: [.command])
-                Button("New Project") { documentManager.createGroup(.project) }
-                Button("New Shelf") { documentManager.createGroup(.shelf) }
-                Button("Rename Document") {
-                    if let doc = documentManager.selectedDocument { documentManager.requestName(for: doc) }
-                }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(documentManager.selectedDocument == nil)
-                Divider()
-                Button("Open…") { Exporter.showOpenPanel(into: documentManager) }
-                    .keyboardShortcut("o", modifiers: [.command])
-            }
-            CommandGroup(replacing: .importExport) {
-                Menu("Export") {
-                    ForEach(ExportFormat.allCases) { format in
-                        Button(format.menuTitle) {
-                            if let doc = documentManager.selectedDocument { Exporter.export(doc, as: format) }
-                        }
-                    }
-                    Divider()
-                    ForEach(EvolutionLogFormat.allCases) { format in
-                        Button(format.menuTitle) {
-                            if let doc = documentManager.selectedDocument { Exporter.exportEvolutionLog(doc, as: format) }
-                        }
-                    }
-                }
-                .disabled(documentManager.selectedDocument == nil)
-                Button("Back Up All Documents…") { Exporter.backUpAll(documentManager.documents, groups: documentManager.groups) }
-                    .disabled(documentManager.documents.isEmpty)
-            }
-            // View ▸ Show/Hide Sidebar (⌃⌘S), for the Library.
-            SidebarCommands()
-            // View ▸ Appearance, the same choice as in Settings.
-            CommandGroup(after: .toolbar) {
-                AppearanceMenu()
-            }
-            // Documents save themselves; ⌘S belongs to the editor (review + named snapshot).
-            CommandGroup(replacing: .saveItem) {}
-        }
+        .commands { ThesisCommands(documentManager: documentManager) }
 
         // One Progress window per project (or per document that isn't in a project).
         WindowGroup("Progress", id: ProgressWindow.windowID, for: ProgressScope.self) { $scope in
@@ -90,6 +49,20 @@ struct ThesisApp: App {
         }
         .defaultSize(width: 820, height: 780)
         .handlesExternalEvents(matching: [])     // files opened from Finder go to the main window
+
+        Window(Command.keys.details.title, id: KeysWindow.windowID) { KeysWindow() }
+            .defaultSize(width: 920, height: 700)
+            .windowResizability(.contentMinSize)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()                   // it is in the Help menu
+            .handlesExternalEvents(matching: [])
+
+        Window(TutorialWindow.title, id: TutorialWindow.windowID) { TutorialWindow() }
+            .defaultSize(width: 960, height: 760)
+            .windowResizability(.contentMinSize)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()                   // it is in the Help menu
+            .handlesExternalEvents(matching: [])
 
         Settings {
             SettingsView()

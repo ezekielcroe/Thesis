@@ -1,7 +1,7 @@
 // ChangeMarks.swift — Thesis
 // Marks in the left margin, in Normal mode, beside text that differs from the last named
 // snapshot (like a Git gutter): what was added, changed or moved, and where something was
-// cut. They come from the same sentence comparison as Review and the Trace view.
+// cut. They come from the same sentence comparison as the Changes page.
 
 import Foundation
 

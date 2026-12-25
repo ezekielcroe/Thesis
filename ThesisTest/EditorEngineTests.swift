@@ -4,8 +4,13 @@ import XCTest
 /// A plain-string stand-in for the NSTextView.
 final class TestBuffer: TextBuffer {
     var bufferText: String
-    var cursorRange = NSRange(location: 0, length: 0)
+    var cursorRange = NSRange(location: 0, length: 0) {
+        didSet { if cursorRange != oldValue { onSelect?() } }
+    }
     var highlight: NSRange?
+    var unit: NSRange?
+    /// Set to report cursor moves, as the text view does.
+    var onSelect: (() -> Void)?
     var onChange: (() -> Void)?
     private var undoStack: [(String, NSRange)] = []
     private var redoStack: [(String, NSRange)] = []
@@ -46,6 +51,7 @@ final class TestBuffer: TextBuffer {
     func flash(_ range: NSRange) {}
     func setHighlight(_ range: NSRange?) { highlight = range }
     func setSearchHighlight(_ range: NSRange?) { highlight = range }
+    func showUnit(_ range: NSRange?) { unit = range }
     var changeMarks: [ChangeMark] = []
     func showChanges(_ marks: [ChangeMark]) { changeMarks = marks }
 }
@@ -227,11 +233,12 @@ final class EditorEngineTests: XCTestCase {
         XCTAssertEqual(buffer.bufferText, "😀 One.")
     }
 
-    func testCommandLineOpensReview() {
+    func testCommandLineOpensTheSaveStrip() {
         load("Some text.")
         press(":w")
         engine.handle(.enter)
-        if case .review? = engine.activeSheet {} else { XCTFail("expected the review sheet") }
+        XCTAssertEqual(engine.saveStrip, .wanted)
+        XCTAssertEqual(engine.mode, .normal)
     }
 
     func testNamedSnapshotFromCommandLine() {
@@ -281,9 +288,9 @@ final class EditorEngineTests: XCTestCase {
         load("One. Two. Three.", cursor: 0)
         press("vl")
         engine.openStatistics()
-        guard case .statistics(let context)? = engine.activeSheet else { return XCTFail("expected statistics") }
-        XCTAssertEqual(context.selection, NSRange(location: 0, length: 9))
-        XCTAssertEqual(context.paragraph, NSRange(location: 0, length: 16))
+        XCTAssertEqual(engine.request, .statistics)
+        XCTAssertEqual(engine.statistics.scope, .passage)
+        XCTAssertEqual(engine.statistics.range, NSRange(location: 0, length: 9))
     }
 
     func testExportCommands() {

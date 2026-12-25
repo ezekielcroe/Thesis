@@ -3,7 +3,7 @@
 // Uses Foundation's own CommonMark parser (AttributedString(markdown:)), so no packages
 // are needed. Supported: headings, paragraphs, bold, italic, strikethrough, inline code,
 // code blocks, block quotes, bulleted and numbered (nested) lists, links, horizontal
-// rules and simple tables. Images show their description text.
+// rules and tables. Images show their description text.
 
 import AppKit
 
@@ -14,13 +14,18 @@ enum MarkdownRenderer {
         var secondaryColor: NSColor
         var accentColor: NSColor
         var codeBackground: NSColor
+        /// Under each row of a table.
+        var ruleColor: NSColor
         var baseSize: CGFloat
+        /// Above a heading, as a share of `baseSize`.
+        var headingSpace: CGFloat = 0.6
 
         /// Follows light/dark mode.
         static var screen: Style { Style(textColor: NSColor.labelColor,
                                   secondaryColor: NSColor.secondaryLabelColor,
                                   accentColor: NSColor.linkColor,
                                   codeBackground: Theme.pane,
+                                  ruleColor: Theme.hairline,
                                   baseSize: Theme.proseSize) }
 
         /// Black on white whatever the app's appearance, sized for paper.
@@ -28,10 +33,15 @@ enum MarkdownRenderer {
                                  secondaryColor: NSColor(white: 0.35, alpha: 1),
                                  accentColor: NSColor(srgbRed: 0.1, green: 0.3, blue: 0.7, alpha: 1),
                                  codeBackground: NSColor(white: 0.93, alpha: 1),
+                                 ruleColor: NSColor(white: 0.75, alpha: 1),
                                  baseSize: 12)
     }
 
-    static func render(title: String?, markdown: String, style: Style) -> NSAttributedString {
+    /// - Parameter eachLineIsAParagraph: Thesis's own rule, for the writer's text. The tutorial is
+    ///   ordinary Markdown, where a paragraph can run over several lines.
+    /// - Parameter drawsTables: Whether tables are drawn, or set as lines with tabs between the cells.
+    static func render(title: String?, markdown: String, style: Style,
+                       eachLineIsAParagraph: Bool = true, drawsTables: Bool = true) -> NSAttributedString {
         let result = NSMutableAttributedString()
 
         if let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
@@ -44,7 +54,7 @@ enum MarkdownRenderer {
             ]))
         }
 
-        let source = MarkdownSource.normalizedForRendering(markdown)
+        let source = eachLineIsAParagraph ? MarkdownSource.normalizedForRendering(markdown) : markdown
         let options = AttributedString.MarkdownParsingOptions(
             allowsExtendedAttributes: false,
             interpretedSyntax: .full,
@@ -62,19 +72,41 @@ enum MarkdownRenderer {
 
         var previousLeaf: Int?
         var previousListItem: Int?
-        var previousRow: Int?
+        var table: Table?
+        var previousCell: BlockInfo.Cell?
+        var headings: [Int] = []
 
         for run in parsed.runs {
-            let block = BlockInfo(run.presentationIntent)
+            var block = BlockInfo(run.presentationIntent)
             var text = String(parsed[run.range].characters)
 
-            // Separate blocks: a new table cell in the same row gets a tab, anything else a line break.
+            // Each block is a paragraph of its own, and so is each cell of a table that is drawn.
             if let leaf = block.leafIdentity, leaf != previousLeaf {
-                if previousLeaf != nil || result.length > 0 {
-                    let sameRow = block.rowIdentity != nil && block.rowIdentity == previousRow
-                    result.append(NSAttributedString(string: sameRow ? "\t" : "\n",
-                                                     attributes: [.font: serif(size: style.baseSize, bold: false)]))
+                let tabbedCell = drawsTables ? nil : block.cell
+                let isInSameRow = tabbedCell != nil && tabbedCell?.row == previousCell?.row
+                if previousLeaf != nil || result.length > 0, !isInSameRow {
+                    // The line break that ends a cell belongs to the cell.
+                    result.append(NSAttributedString(string: "\n", attributes: table?.attributes
+                        ?? [.font: serif(size: style.baseSize, bold: false)]))
                 }
+                if let tabbedCell {
+                    let tabs = tabbedCell.column - (isInSameRow ? previousCell?.column ?? 0 : 0)
+                    result.append(NSAttributedString(string: String(repeating: "\t", count: tabs), attributes: [
+                        .font: serif(size: style.baseSize, bold: false),
+                        .paragraphStyle: paragraphStyle(for: block, style: style),
+                    ]))
+                } else if let cell = block.cell {
+                    if table?.identity != cell.table {
+                        table?.close(in: result)
+                        table = Table(cell, style: style)
+                    }
+                    table?.move(to: cell, in: result)
+                } else if let finished = table {
+                    finished.close(in: result)
+                    table = nil
+                    block.followsTable = true
+                }
+                if block.headerLevel != nil { headings.append(result.length) }
                 // First paragraph of a list item: put its bullet or number in front.
                 if let item = block.listItem, item.identity != previousListItem {
                     let marker = block.isOrderedList ? "\(item.ordinal)." : "•"
@@ -86,7 +118,7 @@ enum MarkdownRenderer {
                     previousListItem = item.identity
                 }
                 previousLeaf = leaf
-                previousRow = block.rowIdentity
+                previousCell = block.cell
             }
 
             if block.isThematicBreak {
@@ -96,10 +128,135 @@ enum MarkdownRenderer {
                 text.removeLast()
             }
 
-            result.append(NSAttributedString(string: text,
-                                             attributes: attributes(for: run, block: block, style: style)))
+            var look = attributes(for: run, block: block, style: style)
+            if let table { look[.paragraphStyle] = table.paragraphStyle }
+            result.append(NSAttributedString(string: text, attributes: look))
         }
+        if let table {
+            if table.isMissingCells { result.append(NSAttributedString(string: "\n", attributes: table.attributes)) }
+            table.close(in: result)
+        }
+        name(headings, in: result)
         return result
+    }
+
+    /// Marks each heading with what links to it use. A repeated one gets a number, as on GitHub.
+    private static func name(_ headings: [Int], in result: NSMutableAttributedString) {
+        let text = result.string as NSString
+        var used: [String: Int] = [:]
+        for start in headings {
+            var end = 0
+            text.getParagraphStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: start, length: 0))
+            guard end > start else { continue }
+            let range = NSRange(location: start, length: end - start)
+            let anchor = MarkdownSource.anchor(forHeading: text.substring(with: range))
+            let repeats = used[anchor, default: 0]
+            used[anchor] = repeats + 1
+            result.addAttribute(.headingAnchor, value: repeats == 0 ? anchor : "\(anchor)-\(repeats)", range: range)
+        }
+    }
+
+    // MARK: - Tables
+
+    /// A table being written, one cell after another. Markdown says nothing of an empty cell, so
+    /// those are put in here.
+    private final class Table {
+        let identity: Int
+        private let table = NSTextTable()
+        private let alignments: [NSTextAlignment]
+        private let style: Style
+        private var row = 0, column = -1
+        private var rowIdentity: Int
+        private var cells: [(column: Int, start: Int, block: NSTextTableBlock)] = []
+        /// Of the latest cell.
+        private(set) var paragraphStyle = NSParagraphStyle.default
+
+        init(_ cell: BlockInfo.Cell, style: Style) {
+            identity = cell.table
+            alignments = cell.alignments
+            rowIdentity = cell.row
+            self.style = style
+            table.numberOfColumns = max(alignments.count, 1)
+            table.collapsesBorders = true
+            table.setContentWidth(100, type: .percentageValueType)
+        }
+
+        var isMissingCells: Bool { column < alignments.count - 1 }
+
+        var attributes: [NSAttributedString.Key: Any] {
+            [.font: serif(size: style.baseSize, bold: false), .paragraphStyle: paragraphStyle]
+        }
+
+        func move(to cell: BlockInfo.Cell, in result: NSMutableAttributedString) {
+            if cell.row != rowIdentity {
+                finish(in: result)
+                rowIdentity = cell.row
+                row += 1
+                column = -1
+            }
+            while column < cell.column - 1 { addEmptyCell(in: result) }
+            nextCell(at: result.length)
+        }
+
+        func close(in result: NSMutableAttributedString) {
+            finish(in: result)
+            narrowColumns(in: result)
+        }
+
+        /// Fills the row with empty cells.
+        private func finish(in result: NSMutableAttributedString) {
+            while isMissingCells { addEmptyCell(in: result) }
+        }
+
+        private func addEmptyCell(in result: NSMutableAttributedString) {
+            nextCell(at: result.length)
+            result.append(NSAttributedString(string: "\n", attributes: attributes))
+        }
+
+        /// Columns share the width equally unless told otherwise, which leaves a column of keys or
+        /// numbers far from what it is about. A short one gets the width of its longest cell, and
+        /// the others share the rest. If all are short, the last takes the rest.
+        private func narrowColumns(in result: NSAttributedString) {
+            var widths = [CGFloat](repeating: 0, count: table.numberOfColumns)
+            for (index, cell) in cells.enumerated() where widths.indices.contains(cell.column) {
+                let end = index + 1 < cells.count ? cells[index + 1].start : result.length
+                let text = NSMutableAttributedString(attributedString: result.attributedSubstring(
+                    from: NSRange(location: cell.start, length: end - cell.start)))
+                // In its table it would measure as wide as the table.
+                text.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: text.length))
+                widths[cell.column] = max(widths[cell.column], text.size().width.rounded(.up))
+            }
+            var short = Set(widths.indices.filter { widths[$0] <= style.baseSize * 11 })
+            if short.count == widths.count {
+                guard alignments.last == .natural else { return }
+                short.remove(widths.count - 1)
+            }
+            for cell in cells where short.contains(cell.column) {
+                cell.block.setContentWidth(widths[cell.column] + 1, type: .absoluteValueType)
+            }
+        }
+
+        private func nextCell(at start: Int) {
+            column += 1
+            let base = style.baseSize
+            let block = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
+            block.setWidth(base * 0.35, type: .absoluteValueType, for: .padding, edge: .minY)
+            block.setWidth(base * 0.35, type: .absoluteValueType, for: .padding, edge: .maxY)
+            block.setWidth(column == alignments.count - 1 ? 0 : base, type: .absoluteValueType, for: .padding, edge: .maxX)
+            block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
+            block.setBorderColor(style.ruleColor)
+            block.verticalAlignment = .topAlignment
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = base * 0.2
+            // Code is set smaller, and has to share its row's baseline.
+            paragraph.minimumLineHeight = Self.lineHeights.defaultLineHeight(for: serif(size: base, bold: true))
+            paragraph.alignment = alignments.indices.contains(column) ? alignments[column] : .natural
+            paragraph.textBlocks = [block]
+            paragraphStyle = paragraph
+            cells.append((column, start, block))
+        }
+
+        private static let lineHeights = NSLayoutManager()
     }
 
     // MARK: - Block structure
@@ -112,15 +269,24 @@ enum MarkdownRenderer {
         var isCodeBlock = false
         var isThematicBreak = false
         var isHeaderRow = false
-        var rowIdentity: Int?
+        var cell: Cell?
+        /// The first block after a table, which needs room above it.
+        var followsTable = false
         var quoteDepth = 0
         var listDepth = 0
         var listItem: (identity: Int, ordinal: Int)?
         var isOrderedList = false
         var isCentered: Bool { isThematicBreak }
 
+        /// Where a table's cell is.
+        struct Cell {
+            var table = 0, row = 0, column = 0
+            var alignments: [NSTextAlignment] = []
+        }
+
         init(_ intent: PresentationIntent?) {
             var innermostList: (identity: Int, ordered: Bool)?
+            var cell = Cell()
             for component in intent?.components ?? [] {
                 switch component.kind {
                 case .paragraph:
@@ -134,13 +300,24 @@ enum MarkdownRenderer {
                 case .thematicBreak:
                     leafIdentity = component.identity
                     isThematicBreak = true
-                case .tableCell:
+                case .tableCell(let column):
                     leafIdentity = component.identity
+                    cell.column = column
+                    self.cell = cell
                 case .tableHeaderRow:
-                    rowIdentity = component.identity
+                    cell.row = component.identity
                     isHeaderRow = true
                 case .tableRow:
-                    rowIdentity = component.identity
+                    cell.row = component.identity
+                case .table(let columns):
+                    cell.table = component.identity
+                    cell.alignments = columns.map {
+                        switch $0.alignment {
+                        case .center: return .center
+                        case .right: return .right
+                        default: return .natural
+                        }
+                    }
                 case .blockQuote:
                     quoteDepth += 1
                 case .orderedList, .unorderedList:
@@ -160,6 +337,8 @@ enum MarkdownRenderer {
                 }
             }
             isOrderedList = innermostList?.ordered ?? false
+            // What the cell is in can be listed after it.
+            if self.cell != nil { self.cell = cell }
         }
     }
 
@@ -210,7 +389,9 @@ enum MarkdownRenderer {
         p.lineSpacing = base * 0.35
         p.paragraphSpacing = block.isCodeBlock ? base * 0.2 : base * 0.6
         if block.headerLevel != nil {
-            p.paragraphSpacingBefore = base * 0.6
+            p.paragraphSpacingBefore = base * style.headingSpace
+        } else if block.followsTable {
+            p.paragraphSpacingBefore = base * 0.8
         }
         if block.isCentered {
             p.alignment = .center
@@ -224,13 +405,12 @@ enum MarkdownRenderer {
             p.firstLineHeadIndent = indent
             p.headIndent = textStart
             p.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
-        } else if block.rowIdentity != nil {
-            p.firstLineHeadIndent = indent
-            p.headIndent = indent
-            p.tabStops = (1...8).map { NSTextTab(textAlignment: .left, location: indent + CGFloat($0) * base * 9) }
         } else {
             p.firstLineHeadIndent = indent
             p.headIndent = indent
+            if block.cell != nil {
+                p.tabStops = (1...8).map { NSTextTab(textAlignment: .left, location: indent + CGFloat($0) * base * 9) }
+            }
         }
         return p
     }
@@ -238,4 +418,9 @@ enum MarkdownRenderer {
     static func serif(size: CGFloat, bold: Bool) -> NSFont {
         Theme.prose(size, bold: bold)
     }
+}
+
+extension NSAttributedString.Key {
+    /// On a heading: what a link to it uses, without the #.
+    static let headingAnchor = NSAttributedString.Key("ThesisHeadingAnchor")
 }

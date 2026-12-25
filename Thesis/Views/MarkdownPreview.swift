@@ -17,42 +17,17 @@ struct MarkdownPreview: NSViewRepresentable {
     var startAt: ReadingPosition?
     /// Hands over the text view, so the page can ask where the writer is reading.
     var onAppear: (NSTextView) -> Void = { _ in }
+    /// It is in the window, and can take the keyboard.
+    var onArrive: () -> Void = {}
     let onClose: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .noBorder
-
-        let contentSize = scrollView.contentSize
-        let textView = PreviewTextView(frame: NSRect(origin: .zero, size: contentSize))
-        textView.minSize = NSSize(width: 0, height: contentSize.height)
-        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.isVerticallyResizable = true
-        textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isRichText = true
-        textView.drawsBackground = true
-        textView.backgroundColor = Theme.page
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = Theme.page
-        textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor,
-                                       .underlineStyle: NSUnderlineStyle.single.rawValue,
-                                       .cursor: NSCursor.pointingHand]
+        let (scrollView, textView) = PreviewTextView.inScrollView()
         textView.onClose = onClose
         textView.marginShare = margin
-
-        scrollView.documentView = textView
         render(into: textView)
         onAppear(textView)
-        let start = startAt
-        DispatchQueue.main.async {
-            if let start { textView.scroll(to: start) }
-            textView.window?.makeFirstResponder(textView)
-        }
+        textView.arrives(at: startAt, then: onArrive)
         return scrollView
     }
 
@@ -76,29 +51,155 @@ struct MarkdownPreview: NSViewRepresentable {
     }
 }
 
+/// Formatted text to read: the preview of a document, and the tutorial.
 final class PreviewTextView: NSTextView {
+    static func inScrollView() -> (NSScrollView, PreviewTextView) {
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+
+        let contentSize = scrollView.contentSize
+        let textView = PreviewTextView(frame: NSRect(origin: .zero, size: contentSize))
+        textView.minSize = NSSize(width: 0, height: contentSize.height)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = true
+        textView.drawsBackground = true
+        textView.backgroundColor = Theme.page
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = Theme.page
+        textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor,
+                                       .underlineStyle: NSUnderlineStyle.single.rawValue,
+                                       .cursor: NSCursor.pointingHand]
+        scrollView.documentView = textView
+        return (scrollView, textView)
+    }
+
     var onClose: (() -> Void)?
     var renderedTitle = ""
     var renderedMarkdown = ""
     var renderedStyle: Theme.ProseStyle?
     private var pendingG = false
+    private var arrival: (() -> Void)?
+
+    /// Once it is in the window, scrolls to where the writer was reading.
+    func arrives(at position: ReadingPosition?, then done: @escaping () -> Void) {
+        arrival = { [weak self] in
+            if let position { self?.scroll(to: position) }
+            done()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, let arrival else { return }
+        self.arrival = nil
+        DispatchQueue.main.async(execute: arrival)      // laid out by then
+    }
 
     /// The margin share, the same as the editor's.
     var marginShare: Double = Theme.Margins.current {
-        didSet { if marginShare != oldValue { layOutColumn() } }
+        didSet { if marginShare != oldValue { heldPlace.hold(in: self) { layOutColumn() } } }
     }
+
+    private let heldPlace = HeldPlace()
 
     /// The same centred column as the editor.
     override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        layOutColumn()
+        guard newSize.width != frame.width else {
+            return heldPlace.holdHeight(in: self) { super.setFrameSize(newSize) }
+        }
+        heldPlace.hold(in: self) {
+            super.setFrameSize(newSize)
+            layOutColumn()
+        }
     }
 
+    /// The page starts at the top of its scroll view. NSTextView moves itself up by half of any
+    /// change to its top inset, which would leave the text too close to the title.
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(.zero)
+    }
+
+    /// NSTextView scrolls once more when a resize ends.
+    override func viewDidEndLiveResize() {
+        heldPlace.hold(in: self) { super.viewDidEndLiveResize() }
+    }
+
+    /// The space either side of the text, where it isn't the editor's.
+    var columnSide: ((CGFloat) -> CGFloat)?
+
     private func layOutColumn() {
-        let side = Theme.Margins.side(forWidth: frame.width, share: marginShare)
+        let side = columnSide?(frame.width) ?? Theme.Margins.side(forWidth: frame.width, share: marginShare)
         // The same top inset as the editor, so the first line sits where the text's does.
         if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 32) }
     }
+
+    // MARK: Links within the page
+
+    /// Where the heading that `#anchor` links to starts.
+    func location(ofHeading anchor: String) -> Int? {
+        guard let textStorage else { return nil }
+        var found: Int?
+        textStorage.enumerateAttribute(.headingAnchor, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
+            guard value as? String == anchor else { return }
+            found = range.location
+            stop.pointee = true
+        }
+        return found
+    }
+
+    /// Puts the heading at the top of the window. Its line includes the space above it.
+    func scroll(toHeading anchor: String) {
+        guard let location = location(ofHeading: anchor) else { return }
+        let y = lineTop(at: location)
+        layOut(downTo: y + pageHeight * 2)
+        scrollPreview(to: y)
+    }
+
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        if let url = link as? URL, url.scheme == nil, url.path.isEmpty, let anchor = url.fragment {
+            scroll(toHeading: anchor)
+        } else {
+            super.clicked(onLink: link, at: charIndex)
+        }
+    }
+
+    // MARK: Finding
+
+    /// Whether ⌘F, ⌘G and ⇧⌘G search this page while its window is in front. The same shortcuts
+    /// in the menu bar are for the open document.
+    var isSearchable = false {
+        didSet {
+            usesFindBar = isSearchable
+            isIncrementalSearchingEnabled = isSearchable
+        }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isSearchable, let action = Self.findAction(for: event) else { return super.performKeyEquivalent(with: event) }
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        performTextFinderAction(item)
+        return true
+    }
+
+    static func findAction(for event: NSEvent) -> NSTextFinder.Action? {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
+        case ("f", .command): return .showFindInterface
+        case ("g", .command): return .nextMatch
+        case ("g", [.command, .shift]): return .previousMatch
+        default: return nil
+        }
+    }
+
+    // MARK: Keys
 
     override func keyDown(with event: NSEvent) {
         let key = event.charactersIgnoringModifiers ?? ""

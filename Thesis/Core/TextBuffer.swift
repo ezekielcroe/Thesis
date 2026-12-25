@@ -26,6 +26,8 @@ protocol TextBuffer: AnyObject {
     func setHighlight(_ range: NSRange?)
     /// The match a search would jump to, highlighted as a find result. nil clears it.
     func setSearchHighlight(_ range: NSRange?)
+    /// The sentence the next key would act on, tinted in Normal mode. nil shows none.
+    func showUnit(_ range: NSRange?)
     /// Marks beside text that differs from the last named snapshot (shown outside Insert mode).
     func showChanges(_ marks: [ChangeMark])
 }

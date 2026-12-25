@@ -125,6 +125,19 @@ final class DocumentManager: ObservableObject {
         renaming = .title(doc.id)     // name it straight away, on the page
     }
 
+    /// Help ▸ Practice: a document of lessons, at the top of the library. One in which nothing
+    /// has been tried yet is opened again instead of adding another.
+    func openPractice() {
+        if let unused = documents.first(where: { Practice.isUnused($0) }) {
+            selectedDocument = unused
+            return
+        }
+        let doc = Practice.document()
+        documents.insert(doc, at: 0)
+        selectedDocument = doc
+        saveDocuments()
+    }
+
     // MARK: - Shelves and projects
 
     /// A new shelf or project, named in place in the sidebar.
@@ -274,6 +287,9 @@ final class DocumentManager: ObservableObject {
     }
 
     @Published var renaming: RenameTarget?
+
+    /// Between the menu bar and the open document.
+    let menu = EditorMenu()
 
     /// Rename a document where its title is on the page (⇧⌘R, :rename, clicking the title).
     func requestName(for doc: Document) {

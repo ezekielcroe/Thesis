@@ -34,7 +34,7 @@ final class ReadingPositionTests: XCTestCase {
     }
 
     func testCutWordsShownAgainFallBackToFewerWords() {
-        // As Trace shows it: a cut word between the paragraph's first words.
+        // As the Changes page shows it: a cut word between the paragraph's first words.
         let trace = "The second removed paragraph, with some emphasis in it."
         XCTAssertEqual(ReadingPosition.locate(["The", "second", "paragraph", "with"], in: trace, near: 0), 0)
     }

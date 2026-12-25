@@ -49,6 +49,9 @@ nonisolated struct ProseChange: Equatable, Sendable {
 
     var wordDiff: [WordDiffPart] { ProseDiff.wordDiff(from: before ?? "", to: after ?? "") }
 
+    /// Where its new wording is in the new text (for cuts: a position, length 0).
+    var range: NSRange { NSRange(location: location, length: (after ?? "").utf16Length) }
+
     /// Text this change took out of the document — what becomes a darling.
     var lostText: String? { (kind == .cut || kind == .rewritten) ? before : nil }
 }
@@ -59,11 +62,25 @@ nonisolated enum ProseDiff {
     /// At or above this overlap a related pair counts as reworded, below it as rewritten.
     static let rewordedThreshold = 0.6
 
-    static func changes(from oldText: String, to newText: String) -> [ProseChange] {
+    /// How sentences in the same gap are matched up.
+    enum Pairing {
+        /// By the words that carry the meaning. Two sentences that share only "the", "of"
+        /// and "it" have nothing to do with each other.
+        case contentWords
+        /// By every word, as versions before December 2026 did. Kept to find the changes that
+        /// reasons in older files were filed under (see `Reason.saved(filed:versions:)`).
+        case everyWord
+    }
+
+    static func changes(from oldText: String, to newText: String,
+                        pairing: Pairing = .contentWords) -> [ProseChange] {
         let oldUnits = TextUnits(oldText).sentences
         let newUnits = TextUnits(newText).sentences
         let oldKeys = oldUnits.map { normalize($0.text) }
         let newKeys = newUnits.map { normalize($0.text) }
+
+        let oldPlaces = SentencePlaces(units: oldUnits, text: oldText)
+        let newPlaces = SentencePlaces(units: newUnits, text: newText)
 
         // 1. Align unchanged sentences; what's between two aligned sentences is a gap.
         struct Gap { let old: [Int]; let new: [Int]; let location: Int }
@@ -103,31 +120,43 @@ nonisolated enum ProseDiff {
             let news = gap.new.filter { !movedNew.contains($0) }
 
             var candidates: [(i: Int, j: Int, score: Double)] = []
-            for i in olds {
-                for j in news {
-                    let score = similarity(oldUnits[i].text, newUnits[j].text)
+            let oldWords = olds.map { SentenceWords(oldUnits[$0].text) }
+            let newWords = news.map { SentenceWords(newUnits[$0].text) }
+            for (i, wordsBefore) in zip(olds, oldWords) {
+                for (j, wordsAfter) in zip(news, newWords) {
+                    let score = similarity(wordsBefore, wordsAfter, pairing: pairing)
                     if score >= pairingThreshold { candidates.append((i: i, j: j, score: score)) }
                 }
             }
             candidates.sort { $0.score > $1.score }
 
-            var pairedOld = Set<Int>(), pairedNew = Set<Int>()
-            for c in candidates where !pairedOld.contains(c.i) && !pairedNew.contains(c.j) {
-                pairedOld.insert(c.i)
+            var pairedOld: [Int: Int] = [:], pairedNew = Set<Int>()
+            for c in candidates where pairedOld[c.i] == nil && !pairedNew.contains(c.j) {
+                pairedOld[c.i] = c.j
                 pairedNew.insert(c.j)
                 let kind: ChangeKind = c.score >= rewordedThreshold ? .reworded : .rewritten
                 items.append(Item(kind: kind, old: [c.i], new: [c.j], location: newUnits[c.j].location, rank: 1))
             }
 
-            let leftoverOld = olds.filter { !pairedOld.contains($0) }
+            let leftoverOld = olds.filter { pairedOld[$0] == nil }
             let leftoverNew = news.filter { !pairedNew.contains($0) }
-            if pairedOld.isEmpty && leftoverOld.count == 1 && leftoverNew.count == 1 {
-                // One sentence out, one in, same place: the writer replaced it.
+            if pairedOld.isEmpty && leftoverOld.count == 1 && leftoverNew.count == 1,
+               pairing == .everyWord || oldPlaces.place(leftoverOld[0]) == newPlaces.place(leftoverNew[0]) {
+                // One sentence out, one in, at the same place in a paragraph: the writer
+                // replaced it, whatever the words.
                 items.append(Item(kind: .rewritten, old: leftoverOld, new: leftoverNew,
                                   location: newUnits[leftoverNew[0]].location, rank: 1))
             } else {
                 for i in leftoverOld {
-                    items.append(Item(kind: .cut, old: [i], new: [], location: gap.location, rank: 0))
+                    // Where it was: below what the sentence before it has become, and, if it
+                    // opened a paragraph, below anything added to the paragraph before.
+                    var above: [Int] = []
+                    if pairing == .contentWords {
+                        above += pairedOld.filter { $0.key < i }.max { $0.key < $1.key }.map { [$0.value] } ?? []
+                        if oldPlaces.place(i).opens { above += gap.new.prefix { !newPlaces.place($0).opens }.suffix(1) }
+                    }
+                    items.append(Item(kind: .cut, old: [i], new: [],
+                                      location: above.max().map { newUnits[$0].end } ?? gap.location, rank: 0))
                 }
                 for j in leftoverNew {
                     items.append(Item(kind: .added, old: [], new: [j], location: newUnits[j].location, rank: 1))
@@ -182,6 +211,24 @@ nonisolated enum ProseDiff {
         }
     }
 
+    /// Whether `changes(from:to:)` would find anything, without working out what: quick enough
+    /// to ask of every document in the library at every keystroke.
+    static func hasChanges(from oldText: String, to newText: String) -> Bool {
+        if oldText == newText { return false }
+        // A sentence never crosses a paragraph, so the paragraphs that are the same at the
+        // start have the same sentences. The next one usually settles it.
+        let old = TextUnits(oldText), new = TextUnits(newText)
+        let same = zip(old.paragraphs, new.paragraphs).prefix { $0.text == $1.text }.count
+        let restOfOld = old.paragraphs.dropFirst(same), restOfNew = new.paragraphs.dropFirst(same)
+        func sentences(_ paragraph: TextUnit) -> [String] { TextUnits(paragraph.text).sentences.map { normalize($0.text) } }
+        guard let nextOld = restOfOld.first, let nextNew = restOfNew.first else {
+            return (restOfOld + restOfNew).contains { !sentences($0).isEmpty }
+        }
+        if zip(sentences(nextOld), sentences(nextNew)).contains(where: !=) { return true }
+        // Different spacing, or a paragraph split or joined there.
+        return !old.sentences.elementsEqual(new.sentences) { normalize($0.text) == normalize($1.text) }
+    }
+
     // MARK: - Building blocks
 
     /// Collapses whitespace so re-spacing a sentence isn't reported as a change.
@@ -208,12 +255,67 @@ nonisolated enum ProseDiff {
         return !previousWasSpace || s.isEmpty  // a trailing space fails
     }
 
-    /// Word overlap in 0...1 (Dice coefficient over the longest common word sequence).
-    static func similarity(_ a: String, _ b: String) -> Double {
-        let wa = words(a), wb = words(b)
-        if wa.isEmpty && wb.isEmpty { return 1 }
-        guard !wa.isEmpty, !wb.isEmpty else { return 0 }
-        return 2 * Double(lcs(wa, wb).count) / Double(wa.count + wb.count)
+    /// Whether a sentence opens or closes its paragraph.
+    private struct SentencePlaces {
+        struct Place: Equatable { var opens: Bool; var closes: Bool }
+        let units: [TextUnit]
+        let ns: NSString
+
+        init(units: [TextUnit], text: String) {
+            self.units = units
+            ns = text as NSString
+        }
+
+        func place(_ index: Int) -> Place {
+            Place(opens: index == 0 || breaks(after: index - 1),
+                  closes: index == units.count - 1 || breaks(after: index))
+        }
+
+        private func breaks(after index: Int) -> Bool {
+            let start = units[index].end
+            let between = NSRange(location: start, length: max(0, units[index + 1].location - start))
+            return ns.rangeOfCharacter(from: .newlines, options: [], range: between).location != NSNotFound
+        }
+    }
+
+    /// A sentence's words, split once however many sentences it is compared with.
+    struct SentenceWords {
+        let all: [String]
+        /// Those that carry the meaning: all but "the", "of", "it" and their like.
+        let content: [String]
+
+        init(_ sentence: String) {
+            all = ProseDiff.words(sentence)
+            content = all.filter { !ProseStatistics.stopWords.contains($0) }
+        }
+    }
+
+    static func similarity(_ a: String, _ b: String, pairing: Pairing = .contentWords) -> Double {
+        similarity(SentenceWords(a), SentenceWords(b), pairing: pairing)
+    }
+
+    /// Word overlap in 0...1; 0 if the sentences are unrelated.
+    ///
+    /// They are related if enough of their content words match, in the same order. One shared
+    /// word is weak evidence ("Cut this sentence", "A new sentence arrives"), so then the
+    /// small words have to agree as well.
+    static func similarity(_ a: SentenceWords, _ b: SentenceWords, pairing: Pairing) -> Double {
+        guard pairing == .contentWords, !a.content.isEmpty, !b.content.isEmpty else {
+            return overlap(a.all, b.all).score
+        }
+        let content = overlap(a.content, b.content)
+        guard content.score >= pairingThreshold else { return 0 }
+        let every = overlap(a.all, b.all)
+        guard content.shared > 1 || every.score >= pairingThreshold else { return 0 }
+        return max(content.score, every.score)
+    }
+
+    /// The longest common word sequence, and the share of both sentences it makes up (Dice).
+    private static func overlap(_ a: [String], _ b: [String]) -> (shared: Int, score: Double) {
+        if a.isEmpty && b.isEmpty { return (0, 1) }
+        guard !a.isEmpty, !b.isEmpty else { return (0, 0) }
+        let shared = lcs(a, b).count
+        return (shared, 2 * Double(shared) / Double(a.count + b.count))
     }
 
     static func words(_ s: String) -> [String] {

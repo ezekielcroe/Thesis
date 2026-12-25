@@ -52,8 +52,8 @@ struct Note: Identifiable, Codable, Equatable {
     /// The annotated text has been deleted; the note is kept but no longer points anywhere.
     var isDetached: Bool { length == 0 }
 
-    init(text: String, category: NoteCategory, range: NSRange, anchorText: String) {
-        self.id = UUID()
+    init(text: String, category: NoteCategory, range: NSRange, anchorText: String, id: UUID = UUID()) {
+        self.id = id
         self.text = text
         self.category = category
         self.resolved = false
@@ -95,12 +95,13 @@ struct Note: Identifiable, Codable, Equatable {
     }
 }
 
-enum NoteAnchor {
+nonisolated enum NoteAnchor {
     /// Where a span ends up after the text in `editLocation ..< editLocation + removed`
     /// is replaced by `inserted` characters.
     /// - Edits entirely before the span shift it; edits entirely after leave it alone.
     /// - Typing exactly at the span's start or end does not join the span.
     /// - Typing inside the span grows it; deleting all of it leaves length 0 (detached).
+    /// - A detached span only moves: text put over its place isn't the text it was on.
     static func adjust(_ range: NSRange, editLocation: Int, removed: Int, inserted: Int) -> NSRange {
         let editEnd = editLocation + removed
         let delta = inserted - removed
@@ -116,7 +117,26 @@ enum NoteAnchor {
         }
         let start = mapStart(range.location)
         let end = mapEnd(NSMaxRange(range))
-        return NSRange(location: max(0, start), length: max(0, end - start))
+        return NSRange(location: max(0, start), length: range.length == 0 ? 0 : max(0, end - start))
+    }
+
+    /// `adjust`, and then a second look for a span whose `words` were deleted:
+    /// - when the whole text is replaced (restoring a snapshot), the nearest place they are;
+    /// - when an edit brings them back (undo, put), where it put them.
+    static func follow(_ range: NSRange, words: String, editLocation: Int, removed: Int, inserted: Int,
+                       in newText: NSString) -> NSRange {
+        let oldLength = newText.length - inserted + removed
+        if editLocation == 0 && removed == oldLength && removed > 0 {
+            return find(words, in: newText, near: range.location)
+                ?? NSRange(location: min(range.location, newText.length), length: 0)
+        }
+        let moved = adjust(range, editLocation: editLocation, removed: removed, inserted: inserted)
+        guard moved.length == 0, inserted > 0, !words.isEmpty else { return moved }
+        let window = words.utf16Length
+        let start = max(0, editLocation - window)
+        let end = min(newText.length, editLocation + inserted + window)
+        let found = newText.range(of: words, options: [], range: NSRange(location: start, length: end - start))
+        return found.location == NSNotFound ? moved : found
     }
 
     /// The occurrence of `anchor` closest to `position`.

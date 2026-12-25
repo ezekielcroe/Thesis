@@ -92,8 +92,9 @@ final class EvolutionReportTests: XCTestCase {
         doc.content = "Rivers carve valleys. The anecdote about my uncle. They carry silt."
         doc.takeSnapshot(name: "First draft", note: "Got it down")
         doc.content = "Rivers slowly carve valleys. They carry silt."
-        for change in doc.changesSinceLastNamedSnapshot() where change.kind == .cut {
-            doc.setReason("Off topic", for: change.fingerprint)
+        let changes = doc.changesSinceLastNamedSnapshot()
+        for change in changes where change.kind == .cut {
+            doc.setReason("Off topic", for: change, among: changes)
         }
         doc.takeSnapshot(name: "Second draft")
         doc.addNote("cite this", category: .todo, range: NSRange(location: 0, length: 6))
@@ -126,7 +127,7 @@ final class EvolutionReportTests: XCTestCase {
 
     func testEmptyHistory() {
         let report = EvolutionReport.markdown(for: Document(title: "New"))
-        XCTAssertTrue(report.contains("No named snapshots yet."))
+        XCTAssertTrue(report.contains("No saved versions yet."))
         XCTAssertFalse(report.contains("## Timeline"))
     }
 }

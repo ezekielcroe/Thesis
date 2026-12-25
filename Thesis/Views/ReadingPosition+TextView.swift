@@ -1,6 +1,6 @@
 // ReadingPosition+TextView.swift — Thesis
 // Reading the position off a scrolled text view, and scrolling another to it, so Draft,
-// Trace and Preview each open at the paragraph the writer was looking at.
+// Changes and Preview each open at the paragraph the writer was looking at.
 
 import AppKit
 
@@ -8,13 +8,9 @@ extension NSTextView {
 
     /// The paragraph at the top of the window, and where its first line sits.
     func readingPosition() -> ReadingPosition? {
-        guard let layoutManager, let textContainer, let clip = enclosingScrollView?.contentView else { return nil }
-        let visible = clip.bounds
-        let origin = textContainerOrigin
+        guard let visible = enclosingScrollView?.contentView.bounds else { return nil }
         let atTop = visible.minY <= 1
-        let point = NSPoint(x: 0, y: max(0, visible.minY - origin.y))
-        let index = layoutManager.characterIndex(for: point, in: textContainer,
-                                                 fractionOfDistanceBetweenInsertionPoints: nil)
+        let index = character(atHeight: visible.minY)
         guard let paragraph = ReadingPosition.paragraph(in: string, at: index) else { return nil }
         let length = max((string as NSString).length, 1)
         return ReadingPosition(words: paragraph.words,
@@ -32,6 +28,7 @@ extension NSTextView {
             y = 0
         } else if let location = ReadingPosition.locate(position.words, in: string, near: position.fraction) {
             y = lineTop(at: location) - CGFloat(position.offset)
+            layOut(downTo: y + clip.bounds.height)
         } else {
             layoutManager?.ensureLayout(for: textContainer!)
             y = CGFloat(position.fraction) * frame.height - CGFloat(position.offset)
@@ -41,8 +38,23 @@ extension NSTextView {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// The view is only as tall as the text laid out so far, so what will be in the window has to
+    /// be laid out before scrolling there.
+    func layOut(downTo y: CGFloat) {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(y, 1)),
+                                   in: textContainer)
+    }
+
+    /// The first character of the line at `y`, in the view's coordinates.
+    func character(atHeight y: CGFloat) -> Int {
+        guard let layoutManager, let textContainer else { return 0 }
+        return layoutManager.characterIndex(for: NSPoint(x: 0, y: max(0, y - textContainerOrigin.y)), in: textContainer,
+                                            fractionOfDistanceBetweenInsertionPoints: nil)
+    }
+
     /// The top of the line `location` is on, in the view's coordinates.
-    private func lineTop(at location: Int) -> CGFloat {
+    func lineTop(at location: Int) -> CGFloat {
         guard let layoutManager else { return 0 }
         let length = (string as NSString).length
         guard length > 0 else { return textContainerOrigin.y }
@@ -62,6 +74,12 @@ final class SheetTextViews {
     func register(_ textView: NSTextView, as view: PageView) { views[view] = WeakTextView(view: textView) }
 
     func readingPosition(in view: PageView) -> ReadingPosition? { views[view]?.view?.readingPosition() }
+
+    /// Gives the keyboard to a sheet's text, for its own keys (j, k, Esc).
+    func focus(_ view: PageView) {
+        guard let textView = views[view]?.view else { return }
+        textView.window?.makeFirstResponder(textView)
+    }
 
     private struct WeakTextView { weak var view: NSTextView? }
 }
