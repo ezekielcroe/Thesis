@@ -144,6 +144,7 @@ final class MarkdownStyler {
                     storage.addAttribute(.font, value: monospaced(), range: whole)
                     storage.addAttribute(.backgroundColor,
                                          value: Theme.pane, range: whole)
+                    storage.addAttribute(.isCode, value: true, range: whole)
                 case .link:
                     storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: inner)
                 }
@@ -157,6 +158,7 @@ final class MarkdownStyler {
     private func styleCode(_ storage: NSTextStorage, _ line: NSRange, marker: Bool) {
         guard line.length > 0 else { return }
         storage.addAttribute(.font, value: monospaced(), range: line)
+        storage.addAttribute(.isCode, value: true, range: line)
         storage.addAttribute(.foregroundColor,
                              value: marker ? NSColor.tertiaryLabelColor : NSColor.secondaryLabelColor, range: line)
     }
@@ -218,4 +220,9 @@ final class MarkdownStyler {
         }
         return open
     }
+}
+
+extension NSAttributedString.Key {
+    /// On code in the draft, which isn't checked for spelling.
+    static let isCode = NSAttributedString.Key("ThesisIsCode")
 }

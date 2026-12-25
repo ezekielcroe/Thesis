@@ -39,7 +39,8 @@ nonisolated struct TextStats: Equatable {
 ///
 /// Definitions (deliberately simple and consistent with each other):
 /// - paragraph: a non-blank line. Blank lines are separators, not paragraphs.
-/// - sentence:  NLTokenizer sentences, never crossing a paragraph boundary.
+/// - sentence:  NLTokenizer sentences, never crossing a paragraph boundary. The number of a
+///   numbered line belongs to its first sentence.
 /// - clause:    a sentence split after , ; : (when followed by a space) and after — or –.
 /// - word:      NLTokenizer words (whitespace and punctuation excluded).
 nonisolated final class TextUnits {
@@ -144,6 +145,7 @@ nonisolated final class TextUnits {
         var result: [TextUnit] = []
         for paragraph in paragraphs {
             let paragraphText = paragraph.text
+            let firstInParagraph = result.count
             tokenizer.string = paragraphText
             tokenizer.enumerateTokens(in: paragraphText.startIndex..<paragraphText.endIndex) { tokenRange, _ in
                 let local = NSRange(tokenRange, in: paragraphText)
@@ -152,8 +154,20 @@ nonisolated final class TextUnits {
                 if core.length > 0 { result.append(self.makeUnit(core)) }
                 return true
             }
+            // The tokenizer ends a sentence at the full stop in "1. Go home." or "## 1. Home".
+            if result.count > firstInParagraph + 1, Self.isNumberMark(result[firstInParagraph].text) {
+                let start = result[firstInParagraph].location, end = result[firstInParagraph + 1].end
+                let joined = makeUnit(NSRange(location: start, length: end - start))
+                result.replaceSubrange(firstInParagraph...(firstInParagraph + 1), with: [joined])
+            }
         }
         return result
+    }
+
+    /// The number that starts a numbered line, with any heading, quote or bullet mark before
+    /// it: "1.", "12)", "## 1.", "> 3."
+    static func isNumberMark(_ text: String) -> Bool {
+        text.range(of: #"^(#{1,6}\s+|>\s*|[-*+]\s+)*[0-9]{1,9}[.)]$"#, options: .regularExpression) != nil
     }
 
     private func makeClauses() -> [TextUnit] {

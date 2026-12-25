@@ -80,7 +80,7 @@ struct EditorTextView: NSViewRepresentable {
         if let storage = textView.textStorage { styler.restyleAll(storage) }
 
         scrollView.documentView = textView
-        DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+        textView.takesKeyboardOnArrival = true
         return scrollView
     }
 
@@ -159,6 +159,13 @@ struct EditorTextView: NSViewRepresentable {
             engine.selectionDidChange()
         }
 
+        /// `ds` is a key to press, not a misspelling.
+        func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
+            guard let storage = textView.textStorage, range.location < storage.length,
+                  storage.attribute(.isCode, at: range.location, effectiveRange: nil) != nil else { return value }
+            return 0
+        }
+
         /// Notes what changed so it can be styled once the edit is finished.
         ///
         /// Styling here, inside the text system's editing pass, widens the edit to the
@@ -217,6 +224,22 @@ final class ModalTextView: NSTextView, TextBuffer {
     /// The right margin, once there is something in it (see MarginHost.swift).
     var marginHost: MarginHost?
     let markTips = MarkTips()
+
+    /// Set on a new view, for a document that has just been opened: it takes the keyboard once
+    /// it is in a window, which can be some time after it is made.
+    var takesKeyboardOnArrival = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard takesKeyboardOnArrival, window != nil else { return }
+        takesKeyboardOnArrival = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            // A new document's name is typed before its text.
+            if let field = window.firstResponder as? NSText, field.isFieldEditor { return }
+            window.makeFirstResponder(self)
+        }
+    }
 
     /// The editing mode, shown by the caret's shape: Vim's block in Normal and Visual
     /// mode, the usual bar while writing in Insert mode.

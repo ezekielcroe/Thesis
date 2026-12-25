@@ -39,6 +39,46 @@ final class EditorTypingTests: XCTestCase {
         super.tearDown()
     }
 
+    func testCodeIsNotCheckedForSpelling() throws {
+        try open("Press `ds` or dss.\n```\ndss\n```\n| dss |")
+        let text = textView.string as NSString
+        func state(of words: String) -> Int? {
+            textView.delegate?.textView?(textView, shouldSetSpellingState: 1, range: text.range(of: words))
+        }
+        XCTAssertEqual(state(of: "ds`"), 0)
+        XCTAssertEqual(state(of: "dss."), 1)
+        XCTAssertEqual(state(of: "dss\n```"), 0)
+        XCTAssertEqual(state(of: "dss |"), 1, "a table is prose")
+    }
+
+    /// The view can be made some time before SwiftUI puts it in the window.
+    func testAnOpenedDocumentTakesTheKeyboardWhenItReachesTheWindow() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let late = ModalTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        late.takesKeyboardOnArrival = true
+        settle()
+        window.contentView?.addSubview(late)
+        settle()
+        XCTAssertTrue(window.firstResponder === late)
+    }
+
+    func testAnOpenedDocumentLeavesTheKeyboardWithANameBeingTyped() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let name = NSTextField(frame: NSRect(x: 0, y: 220, width: 200, height: 24))
+        window.contentView?.addSubview(name)
+        window.makeFirstResponder(name)
+        let late = ModalTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        late.takesKeyboardOnArrival = true
+        window.contentView?.addSubview(late)
+        settle()
+        XCTAssertNotNil(name.currentEditor())
+        XCTAssertTrue(window.firstResponder === name.currentEditor())
+    }
+
     private func type(_ text: String) {
         for character in text {
             textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
